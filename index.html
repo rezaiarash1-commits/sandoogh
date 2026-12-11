@@ -1982,11 +1982,12 @@ function bulkImportModal(){
   if(!canManage()){ toast('فقط مدیر می‌تواند ورود گروهی انجام دهد'); return; }
   _biRows = [];
   var h = modalHead('ورود گروهی دریافت‌ها از بانک') +
-    '<div class="card tiny muted" style="margin-bottom:11px;line-height:1.9">' + ic('info') + ' <b>روش کار:</b> در اکسلِ (یا PDF) صورت‌حساب بانک، ردیف‌های واریزی را انتخاب و کپی کنید و همین‌جا پیست کنید — یا فایل CSV بدهید. برنامه مبلغ، تاریخ و شماره کارت هر ردیف را می‌خواند؛ اگر کارت در پروفایل واحدها ثبت باشد، واریز خودکار به همان واحد وصل می‌شود. بعد از بازبینی، همه را یک‌جا ثبت کنید.</div>' +
+    '<div class="card tiny muted" style="margin-bottom:11px;line-height:1.9">' + ic('info') + ' <b>روش کار:</b> فایل اکسل ریزحساب بانک را بدهید (خروجی رسمی بانک‌ها مثل ملی) — یا ردیف‌های واریزی اکسل/PDF را کپی و همین‌جا پیست کنید. برنامه همه واریزها را می‌خواند؛ اگر شماره کارت یا نام واریزکننده در پروفایل واحدها ثبت باشد، واریز خودکار به همان واحد وصل می‌شود. بعد از بازبینی، همه را یک‌جا ثبت کنید.</div>' +
     '<div class="field"><label>ردیف‌ها (پیست از اکسل)</label><textarea class="inp" id="biText" rows="6" style="min-height:110px" placeholder="تاریخ&#9;شرح&#9;مبلغ&#10;۱۴۰۵/۰۹/۰۱&#9;واريز به كارت 6219...1234&#9;500,000"></textarea></div>' +
     '<div class="frow" style="margin-bottom:11px">' +
-    '<label class="btn gray sm" style="flex:1;justify-content:center;cursor:pointer">' + ic('up') + ' انتخاب فایل CSV<input type="file" accept=".csv,.txt" style="display:none" onchange="biFileChosen(this)"></label>' +
-    '<button class="btn sm" style="flex:1" onclick="biParse()">' + ic('search') + ' خواندن ردیف‌ها</button></div>' +
+    '<label class="btn sm" style="flex:1.2;justify-content:center;cursor:pointer">' + ic('up') + ' فایل اکسل بانک<input type="file" accept=".xlsx" style="display:none" onchange="biXlsxChosen(this)"></label>' +
+    '<label class="btn gray sm" style="flex:1;justify-content:center;cursor:pointer">' + ic('up') + ' فایل CSV<input type="file" accept=".csv,.txt" style="display:none" onchange="biFileChosen(this)"></label>' +
+    '<button class="btn sm" style="flex:1" onclick="biParse()">' + ic('search') + ' خواندن متن</button></div>' +
     '<div id="biList"></div>' +
     '<div id="biActions"></div>';
   openModal(h);
@@ -1997,9 +1998,198 @@ function biFileChosen(inp){
   var rd = new FileReader();
   rd.onload = function(){
     $('#biText').value = String(rd.result || '');
-    toast('فایل خوانده شد — «خواندن ردیف‌ها» را بزنید');
+    toast('فایل خوانده شد — «خواندن متن» را بزنید');
   };
   rd.readAsText(f, 'utf-8');
+}
+
+/* ---------- فایل اکسل ریزحساب بانک (xlsx) — بدون کتابخانه خارجی ---------- */
+/* xlsx یک ZIP از XML است؛ با فهرست مرکزی ZIP و DecompressionStream خود مرورگر باز می‌شود */
+function xlsxInflate(bytes){
+  if(typeof DecompressionStream === 'undefined') return Promise.reject(new Error('no-decompression'));
+  var s = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+  return new Response(s).arrayBuffer().then(function(ab){ return new Uint8Array(ab); });
+}
+async function xlsxEntries(buf){
+  var b = new Uint8Array(buf), dv = new DataView(buf), i, j;
+  var eocd = -1; /* امضای End of Central Directory */
+  for(i = b.length - 22; i >= Math.max(0, b.length - 66000); i--){
+    if(b[i] === 0x50 && b[i+1] === 0x4B && b[i+2] === 0x05 && b[i+3] === 0x06){ eocd = i; break; }
+  }
+  if(eocd < 0) throw new Error('not-zip');
+  var count = dv.getUint16(eocd + 10, true), cdOff = dv.getUint32(eocd + 16, true);
+  var entries = {}, p = cdOff;
+  for(i = 0; i < count; i++){
+    if(!(b[p] === 0x50 && b[p+1] === 0x4B && b[p+2] === 0x01 && b[p+3] === 0x02)) break;
+    var method = dv.getUint16(p + 10, true);
+    var csize = dv.getUint32(p + 20, true);
+    var nameLen = dv.getUint16(p + 28, true), extraLen = dv.getUint16(p + 30, true), cmtLen = dv.getUint16(p + 32, true);
+    var lho = dv.getUint32(p + 42, true);
+    var name = '';
+    for(j = 0; j < nameLen; j++) name += String.fromCharCode(b[p + 46 + j]);
+    var start = lho + 30 + dv.getUint16(lho + 26, true) + dv.getUint16(lho + 28, true);
+    var data = b.subarray(start, start + csize);
+    entries[name] = (method === 0) ? data : await xlsxInflate(data);
+    p += 46 + nameLen + extraLen + cmtLen;
+  }
+  return entries;
+}
+var _xlsxShared = [];
+function xlsxSharedParse(xmlText){
+  var doc = new DOMParser().parseFromString(xmlText, 'application/xml');
+  var sis = doc.getElementsByTagName('si');
+  _xlsxShared = [];
+  for(var i = 0; i < sis.length; i++){
+    var ts = sis[i].getElementsByTagName('t'), s2 = '';
+    for(var k = 0; k < ts.length; k++) s2 += ts[k].textContent;
+    _xlsxShared.push(s2);
+  }
+}
+/* شیت را به جدول رشته‌ای تبدیل می‌کند (فارسی‌سازی ي/ك هم اینجا انجام می‌شود) */
+function xlsxGrid(xmlText){
+  var doc = new DOMParser().parseFromString(xmlText, 'application/xml');
+  var cells = doc.getElementsByTagName('c'), grid = {}, maxR = 0, maxC = 0;
+  for(var i = 0; i < cells.length; i++){
+    var c = cells[i], ref = c.getAttribute('r') || '';
+    var mm = ref.match(/^([A-Z]+)(\d+)$/); if(!mm) continue;
+    var col = 0, s = mm[1];
+    for(var k = 0; k < s.length; k++) col = col * 26 + (s.charCodeAt(k) - 64);
+    var row = +mm[2], t = c.getAttribute('t'), val = '';
+    if(t === 'inlineStr'){
+      var ts = c.getElementsByTagName('t');
+      for(var k2 = 0; k2 < ts.length; k2++) val += ts[k2].textContent;
+    } else {
+      var v = c.getElementsByTagName('v');
+      if(v.length) val = v[0].textContent;
+      if(t === 's') val = _xlsxShared[+val] || '';
+    }
+    val = String(val).replace(/ي/g, 'ی').replace(/ك/g, 'ک').trim();
+    if(val === '') continue;
+    if(!grid[row]) grid[row] = {};
+    grid[row][col] = val;
+    if(row > maxR) maxR = row;
+    if(col > maxC) maxC = col;
+  }
+  var out = [];
+  for(var r = 1; r <= maxR; r++){
+    var line = [];
+    for(var c2 = 1; c2 <= maxC; c2++) line.push(grid[r] && grid[r][c2] !== undefined ? grid[r][c2] : '');
+    out.push(line);
+  }
+  return out;
+}
+async function biXlsxChosen(inp){
+  var f = inp.files && inp.files[0];
+  if(!f) return;
+  if(typeof DecompressionStream === 'undefined'){ toast('مرورگر این دستگاه قدیمی است — لطفاً خروجی CSV را امتحان کنید'); inp.value = ''; return; }
+  toast('در حال خواندن فایل اکسل…');
+  try{
+    var entries = await xlsxEntries(await f.arrayBuffer());
+    var key, name = null;
+    for(key in entries){
+      if(/sharedStrings\.xml$/i.test(key)){ xlsxSharedParse(new TextDecoder('utf-8').decode(entries[key])); break; }
+    }
+    for(key in entries){
+      if(/xl\/worksheets\/sheet\d+\.xml$/i.test(key)){ name = key; break; }
+    }
+    if(!name) throw new Error('no-sheet');
+    biFromGrid(xlsxGrid(new TextDecoder('utf-8').decode(entries[name])));
+  }catch(e){
+    toast('خواندن فایل اکسل ممکن نشد — فایل را دوباره از بانک بگیرید یا خروجی CSV بدهید');
+  }
+  inp.value = '';
+}
+/* شماره کارتِ درج‌شده در شرح سند بانک را با کارت‌های ثبت‌شده واحدها تطبیق می‌دهد */
+function biMatchCard(cardNo){
+  if(!cardNo) return null;
+  var us = state.units, i, j, cards;
+  for(i = 0; i < us.length; i++){
+    cards = unitCardNumbers(us[i]);
+    for(j = 0; j < cards.length; j++){
+      if(cards[j].length >= 12 && cards[j].indexOf(cardNo) >= 0) return us[i];
+      if(cardNo.length >= 12 && cards[j].length >= 12 && cardNo.indexOf(cards[j]) >= 0) return us[i];
+    }
+  }
+  var tail = cardNo.slice(-4), hits = [];
+  for(i = 0; i < us.length; i++){
+    cards = unitCardNumbers(us[i]);
+    for(j = 0; j < cards.length; j++) if(cards[j].slice(-4) === tail && hits.indexOf(us[i]) < 0) hits.push(us[i]);
+  }
+  return hits.length === 1 ? hits[0] : null;
+}
+/* تطبیق با نام واریزکننده در شرح سند (اشتراک کلمات با نام ساکن/مالک) */
+function biMatchName(desc){
+  var nm = toEnDigits(desc || '').match(/بنام[:\s]+([^-\n]*?)(?:\s+از\s|\s*-\s*|$)/);
+  if(!nm) return null;
+  var tokens = nm[1].split(/\s+/).filter(function(w){ return w.length > 1 && !/^(مفرد|متاهل|خانم|آقای|جناب|سرکار)$/.test(w); });
+  if(!tokens.length) return null;
+  var best = null, bestHits = 0;
+  for(var i = 0; i < state.units.length; i++){
+    var u = state.units[i];
+    var full = toEnDigits([u.label, u.tenantName, u.ownerName].join(' '));
+    if(!full.trim()) continue;
+    var hits = 0;
+    for(var k = 0; k < tokens.length; k++) if(full.indexOf(tokens[k]) >= 0) hits++;
+    if(hits > bestHits){ bestHits = hits; best = u; }
+  }
+  if(bestHits >= 2) return best;
+  if(bestHits === 1 && tokens.length === 1) return best;
+  return null;
+}
+/* جدول اکسل بانک → ردیف‌های بازبینی ورود گروهی */
+function biFromGrid(grid){
+  /* سرستون: ردیفی که هم واریز/برداشت دارد هم تاریخ */
+  var hRow = -1, col = { dep: -1, wd: -1, desc: -1, date: -1, type: -1 };
+  var i, j;
+  for(i = 0; i < Math.min(grid.length, 40); i++){
+    var c2 = { dep: -1, wd: -1, desc: -1, date: -1, type: -1 };
+    for(j = 0; j < grid[i].length; j++){
+      var hd = grid[i][j];
+      if(/واریز|بستانکار/.test(hd)) c2.dep = j;
+      if(/برداشت|بدهکار/.test(hd)) c2.wd = j;
+      if(/شرح/.test(hd)) c2.desc = j;
+      if(/تاریخ/.test(hd)) c2.date = j;
+      if(/نوع/.test(hd)) c2.type = j;
+    }
+    if((c2.dep >= 0 || c2.wd >= 0) && c2.date >= 0){ col = c2; hRow = i; break; }
+  }
+  if(hRow < 0){ toast('ستون‌های استاندارد (واریز/تاریخ) در فایل پیدا نشد'); return; }
+  /* واحد پول: اگر «ریال» در فایل بود، به تومان تقسیم بر ۱۰ */
+  var rial = false;
+  for(i = 0; i < Math.min(grid.length, 40) && !rial; i++){
+    for(j = 0; j < grid[i].length; j++) if(/ریال/.test(grid[i][j])){ rial = true; break; }
+  }
+  var div = rial ? 10 : 1;
+  var t = jToday();
+  _biRows = [];
+  var wds = 0;
+  for(i = hRow + 1; i < grid.length; i++){
+    var r2 = grid[i];
+    var dep = col.dep >= 0 && r2[col.dep] ? parseNum(toEnDigits(r2[col.dep]).replace(/[^\d]/g, '')) : 0;
+    if(!(dep > 0)){
+      if(col.wd >= 0 && r2[col.wd] && parseNum(toEnDigits(r2[col.wd]).replace(/[^\d]/g, '')) > 0) wds++;
+      continue;
+    }
+    /* تاریخ: متن شمسی، یا عدد سریال اکسل */
+    var dstr = col.date >= 0 ? toEnDigits(r2[col.date] || '') : '';
+    var dm = dstr.match(/\b(1[34]\d{2})[\/\-.](\d{1,2})[\/\-.](\d{1,2})\b/);
+    var date = null;
+    if(dm && +dm[2] >= 1 && +dm[2] <= 12 && +dm[3] >= 1 && +dm[3] <= 31) date = { y: +dm[1], m: +dm[2], d: +dm[3] };
+    else if(/^\d{5}(\.\d+)?$/.test(dstr)){ /* سریال اکسل (روز از 1899-12-30) */
+      var g = new Date(Math.round((parseFloat(dstr) - 25569) * 86400000));
+      date = d2j(g2d(g.getUTCFullYear(), g.getUTCMonth() + 1, g.getUTCDate()));
+    }
+    if(!date) date = { y: t.jy, m: t.jm, d: t.jd };
+    var desc = col.desc >= 0 ? (r2[col.desc] || '') : r2.join(' ');
+    if(col.type >= 0 && r2[col.type] && desc.indexOf(r2[col.type]) < 0) desc = r2[col.type] + ' · ' + desc;
+    /* تطبیق واحد: اول کارت، بعد نام واریزکننده */
+    var card = toEnDigits(desc || '').match(/کارت\s+شماره[:\s]*(\d{12,19})/);
+    var u = biMatchCard(card ? card[1] : '') || biMatchName(desc);
+    _biRows.push({ date: date, amount: Math.round(dep / div), desc: desc || 'واریز بانکی', unitId: u ? u.id : '' });
+  }
+  if(!_biRows.length){ toast('در این فایل ' + pd(wds) + ' برداشت بود و واریزی برای ورود پیدا نشد'); return; }
+  biRenderReview();
+  toast(pd(_biRows.length) + ' واریز خوانده شد' + (wds ? ' · ' + pd(wds) + ' برداشت نادیده گرفته شد' : '') + (rial ? ' · ریال به تومان تبدیل شد' : ''));
 }
 /* یک خط CSV با احترام به کوتیشن */
 function biSplitLine(line, sep){
