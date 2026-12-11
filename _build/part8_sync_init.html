@@ -1,0 +1,305 @@
+
+/* ================= همگام‌سازی دو نفره ================= */
+/*
+ ایده: یک «blob» از کل داده‌ها روی سرور ساده ذخیره می‌شود.
+ قبل از هر push، remote خوانده و با mergeStates ادغام می‌شود؛
+ پس هیچ رکوردی از بین نمی‌رود (حتی اگر دو نفر همزمان ثبت کنند).
+ حذف‌ها با tombstone (سنگ‌قبر) از بازگشت ناخواسته جلوگیری می‌کنند.
+*/
+function mergeStates(a, b){
+  var m = JSON.parse(JSON.stringify(a));
+  var i, k;
+  /* تنظیمات: نسخه جدیدتر برنده */
+  if((b.settings && (b.settings.ts||0)) > (a.settings && (a.settings.ts||0))){
+    for(k in b.settings) m.settings[k] = b.settings[k];
+  }
+  /* ماه‌ها */
+  m.months = m.months || {};
+  for(k in (b.months || {})){
+    if(!m.months[k] || ((b.months[k].ts||0) > (m.months[k].ts||0))) m.months[k] = b.months[k];
+  }
+  /* مجموعه‌های رکوردی */
+  var cols = ['units','payments','expenses','shares','reasons','accounts','transfers'];
+  for(var c = 0; c < cols.length; c++){
+    var col = cols[c];
+    var src = b[col] || [];
+    var map = {};
+    for(i = 0; i < m[col].length; i++) map[m[col][i].id] = m[col][i];
+    for(i = 0; i < src.length; i++){
+      var rr = src[i];
+      var cur = map[rr.id];
+      if(!cur || ((rr.ts||0) > (cur.ts||0))) map[rr.id] = rr;
+    }
+    var tomb = m.tombstones[col] || {};
+    var btomb = (b.tombstones && b.tombstones[col]) || {};
+    for(var id in btomb){ if(!tomb[id] || btomb[id] > tomb[id]) tomb[id] = btomb[id]; }
+    var out = [];
+    for(var id2 in map){
+      var rec = map[id2];
+      if(!(tomb[id2] > (rec.ts||0))) out.push(rec);
+    }
+    m[col] = out;
+    m.tombstones[col] = tomb;
+  }
+  m.savedAt = Date.now();
+  return m;
+}
+
+/* --- آداپترها --- */
+var adapters = {
+  google: {
+    pull: function(cfg){
+      return fetch(cfg.url + '?pass=' + encodeURIComponent(cfg.pass || ''), { method:'GET', redirect:'follow' })
+        .then(function(r){ return r.text(); })
+        .then(function(txt){
+          var j = JSON.parse(txt);
+          if(j && j.error) throw new Error(j.error);
+          if(!j || !j.ok) throw new Error('پاسخ نامعتبر از سرور');
+          var d = j.data;
+          if(d == null || d === '') return null;
+          return (typeof d === 'string') ? d : JSON.stringify(d);
+        });
+    },
+    push: function(cfg, stateStr){
+      return fetch(cfg.url, {
+        method:'POST', redirect:'follow',
+        headers:{ 'Content-Type':'text/plain;charset=utf-8' },
+        body: JSON.stringify({ pass: cfg.pass || '', data: stateStr })
+      }).then(function(r){ return r.text(); }).then(function(txt){
+        var j = JSON.parse(txt);
+        if(!j || !j.ok) throw new Error('ذخیره روی سرور ناموفق بود');
+      });
+    }
+  },
+  supabase: {
+    pull: function(cfg){
+      var url = cfg.url.replace(/\/$/, '') + '/rest/v1/bf_sync?id=eq.' + encodeURIComponent(cfg.room) + '&passphrase=eq.' + encodeURIComponent(cfg.pass || '') + '&select=data';
+      return fetch(url, { headers:{ 'apikey': cfg.anonKey, 'Authorization': 'Bearer ' + cfg.anonKey } })
+        .then(function(r){ return r.json(); })
+        .then(function(arr){
+          if(arr && arr.message) throw new Error('دسترسی رد شد');
+          var d = (arr && arr[0]) ? arr[0].data : null;
+          if(d == null || d === '') return null;
+          return (typeof d === 'string') ? d : JSON.stringify(d);
+        });
+    },
+    push: function(cfg, stateStr){
+      var url = cfg.url.replace(/\/$/, '') + '/rest/v1/bf_sync';
+      return fetch(url, {
+        method:'POST',
+        headers:{ 'apikey': cfg.anonKey, 'Authorization': 'Bearer ' + cfg.anonKey, 'Content-Type':'application/json', 'Prefer':'resolution=merge-duplicates' },
+        body: JSON.stringify([{ id: cfg.room, passphrase: cfg.pass || '', data: stateStr }])
+      }).then(function(r){
+        if(!r.ok) throw new Error('ذخیره روی Supabase ناموفق بود');
+      });
+    }
+  }
+};
+
+var Sync = {
+  timer: null, busy: false, status: 'off', err: '', last: null, _pushT: null,
+  cfg: function(){ return (device && device.sync) || { enabled:false, url:'' }; },
+  init: function(){
+    var self = this;
+    document.addEventListener('visibilitychange', function(){
+      if(!document.hidden && self.cfg().enabled) self.pullPush();
+    });
+    var c = this.cfg();
+    if(c.enabled && c.url) this.start();
+  },
+  start: function(){
+    this.stop();
+    var c = this.cfg();
+    if(!c.enabled || !c.url){ this.status = 'off'; renderHeader(); return; }
+    this.status = 'connecting';
+    renderHeader();
+    this.pullPush();
+    var self = this;
+    this.timer = setInterval(function(){ self.pullPush(); }, 20000);
+  },
+  stop: function(){
+    if(this.timer) clearInterval(this.timer);
+    this.timer = null;
+  },
+  pushSoon: function(){
+    var self = this;
+    clearTimeout(this._pushT);
+    this._pushT = setTimeout(function(){ self.pullPush(); }, 1500);
+  },
+  pullPush: function(){
+    var self = this;
+    if(this.busy) return;
+    var c = this.cfg();
+    var ad = adapters[c.method];
+    if(!c.enabled || !c.url || !ad){ this.status = 'off'; return; }
+    this.busy = true;
+    Promise.resolve()
+      .then(function(){ return ad.pull(c); })
+      .then(function(remote){
+        var localStr = JSON.stringify(state);
+        var mergedStr;
+        if(remote){
+          var remoteState;
+          try{ remoteState = JSON.parse(remote); }catch(e){ throw new Error('داده سرور خراب است'); }
+          var merged = mergeStates(state, remoteState);
+          mergedStr = JSON.stringify(merged);
+          if(mergedStr !== localStr){
+            state = JSON.parse(mergedStr);
+            migrateState();
+            saveLocalOnly();
+            ensureAllMonths();
+            renderAll();
+          }
+        } else {
+          mergedStr = localStr;
+        }
+        if(remote !== mergedStr) return ad.push(c, mergedStr).then(function(){
+          self.status = 'on'; self.err = ''; self.last = Date.now();
+        });
+        self.status = 'on'; self.err = ''; self.last = Date.now();
+      })
+      .catch(function(e){
+        self.status = 'error';
+        self.err = String(e && e.message || e);
+        renderHeader();
+      })
+      .then(function(){ self.busy = false; renderHeader(); });
+  }
+};
+
+/* --- کارت همگام‌سازی در صفحه بیشتر --- */
+function buildSyncCard(){
+  var c = Sync.cfg();
+  var stTxt = c.enabled ?
+    (Sync.status === 'on' ? '<span class="badge b-ok">متصل — آخرین همگام‌سازی: ' + (Sync.last ? new Date(Sync.last).toLocaleTimeString('fa-IR') : '—') + '</span>' :
+     Sync.status === 'error' ? '<span class="badge b-danger">خطا: ' + esc(Sync.err) + '</span>' :
+     '<span class="badge b-warn">در حال اتصال…</span>') :
+    '<span class="badge b-mut">غیرفعال</span>';
+  var h = '<div class="card"><h3>' + ic('swap') + ' همگام‌سازی دو نفره ' + stTxt + '</h3>' +
+    '<div class="tiny muted" style="margin-bottom:10px">با اتصال، هر دو گوشی داده‌های مشترک می‌بینند؛ ثبت هر نفر برای دیگری (تا ~۲۰ ثانیه بعد) نمایش داده می‌شود و هیچ رکوردی در تداخل از بین نمی‌رود.</div>';
+
+  /* نقش این گوشی */
+  h += '<div class="field"><label>نقش این گوشی</label><div class="seg">' +
+    '<button class="' + (device.role === 'manager' ? 'sel' : '') + '" onclick="setRole(\'manager\')">مدیر (دسترسی کامل)</button>' +
+    '<button class="' + (device.role === 'deputy' ? 'sel' : '') + '" onclick="setRole(\'deputy\')">همکار (بدون حذف و تنظیمات)</button>' +
+    '</div></div>';
+
+  /* روش اتصال */
+  h += '<div class="field"><label>روش اتصال</label><select class="inp" id="syMethod" onchange="syncMethodChanged()">' +
+    '<option value="google"' + (c.method === 'google' ? ' selected' : '') + '>بک‌اند گوگل (Apps Script) — پیشنهادی</option>' +
+    '<option value="supabase"' + (c.method === 'supabase' ? ' selected' : '') + '>Supabase</option>' +
+    '</select></div>';
+
+  h += '<div id="syGoogleBox" style="display:' + (c.method === 'google' ? 'block' : 'none') + '">' +
+    '<div class="field"><label>لینک Web App (از script.google.com)</label><input class="inp num" dir="ltr" id="syUrl" value="' + esc(c.url || '') + '" placeholder="https://script.google.com/macros/s/....../exec"></div>' +
+    '<div class="field"><label>رمز مشترک</label><input class="inp num" id="syPass" value="' + esc(c.pass || '') + '" placeholder="مثلاً 1234"></div>' +
+    '<div class="tiny muted" style="margin-bottom:8px">راهنمای ساخت لینک در فایل README (بخش همگام‌سازی) آمده است — کمتر از ۵ دقیقه.</div></div>';
+
+  h += '<div id="sySupabaseBox" style="display:' + (c.method === 'supabase' ? 'block' : 'none') + '">' +
+    '<div class="field"><label>Project URL</label><input class="inp num" dir="ltr" id="syUrl2" value="' + esc(c.url || '') + '" placeholder="https://xxxx.supabase.co"></div>' +
+    '<div class="field"><label>Anon Key</label><input class="inp num" dir="ltr" id="syKey" value="' + esc(c.anonKey || '') + '"></div>' +
+    '<div class="field"><label>شناسه اتاق (مشترک بین دو نفر)</label><input class="inp num" dir="ltr" id="syRoom" value="' + esc(c.room || '') + '" placeholder="مثلاً block-29"></div>' +
+    '<div class="field"><label>رمز مشترک</label><input class="inp num" id="syPass2" value="' + esc(c.pass || '') + '"></div></div>';
+
+  h += '<div style="display:flex;gap:8px">' +
+    '<button class="btn" style="flex:1" onclick="syncConnect()">' + ic('check') + (c.enabled ? ' اتصال مجدد' : ' اتصال') + '</button>' +
+    (c.enabled ? '<button class="btn gray" onclick="syncDisconnect()">قطع</button>' : '') +
+    '</div>' +
+    (c.enabled ? '<div class="tiny muted" style="margin-top:8px">داده‌های این گوشی با سرور ادغام شد؛ برای قطع کامل فقط دکمه «قطع» را بزنید.</div>' : '') +
+    '</div>';
+  return h;
+}
+function setRole(r){
+  device.role = r;
+  saveDevice();
+  toast(r === 'manager' ? 'این گوشی: مدیر' : 'این گوشی: همکار');
+  renderMore();
+}
+function syncMethodChanged(){
+  var m = $('#syMethod').value;
+  $('#syGoogleBox').style.display = m === 'google' ? 'block' : 'none';
+  $('#sySupabaseBox').style.display = m === 'supabase' ? 'block' : 'none';
+}
+function syncConnect(){
+  var c = device.sync;
+  c.method = $('#syMethod').value;
+  if(c.method === 'google'){
+    c.url = $('#syUrl').value.trim();
+    c.pass = $('#syPass').value;
+  } else {
+    c.url = $('#syUrl2').value.trim();
+    c.anonKey = $('#syKey').value.trim();
+    c.room = $('#syRoom').value.trim() || 'block-main';
+    c.pass = $('#syPass2').value;
+  }
+  if(!c.url){ toast('آدرس سرور را وارد کنید'); return; }
+  c.enabled = true;
+  saveDevice();
+  toast('در حال اتصال…');
+  Sync.start();
+  setTimeout(function(){ renderMore(); }, 2500);
+}
+function syncDisconnect(){
+  device.sync.enabled = false;
+  saveDevice();
+  Sync.stop();
+  Sync.status = 'off';
+  renderHeader(); renderMore();
+  toast('همگام‌سازی قطع شد');
+}
+
+/* ================= نوار پایین ================= */
+function buildNav(){
+  var items = [
+    ['dashboard', 'home',      'داشبورد'],
+    ['month',     'calendar',  'ماه'],
+    ['units',     'building',  'واحدها'],
+    ['accounts',  'bank',      'حساب‌ها'],
+    ['expenses',  'receipt',   'هزینه‌ها'],
+    ['more',      'sliders',   'بیشتر']
+  ];
+  var h = '';
+  for(var i = 0; i < items.length; i++){
+    h += '<button class="nav-item" data-tab="' + items[i][0] + '" onclick="showTab(\'' + items[i][0] + '\')">' +
+      ic(items[i][1]) + '<span>' + items[i][2] + '</span><span class="navdot"></span></button>';
+  }
+  $('#nav').innerHTML = h;
+}
+
+/* ================= خوش‌آمد ================= */
+function showWelcome(){
+  if(device.welcomed) return;
+  openModal(modalHead('به «صندوق ساختمان» خوش آمدید 🎉') +
+    '<div class="small" style="line-height:2.1">برای مدیریت مالی بلوک ' + esc(state.settings.buildingName) + ' ساخته شده. گام‌های شروع:' +
+    '<br><b>۱.</b> در «بیشتر ← تنظیمات»، شارژ پایه ماهانه را وارد و شارژ هر واحد را در جدول «شارژ ماهانه واحدها» تعیین کنید.' +
+    '<br><b>۲.</b> در «واحدها»، پروفایل هر واحد (نام، نفرات، تماس، مستأجر) را کامل کنید.' +
+    '<br><b>۳.</b> در صفحه «ماه» با یک لمس دریافت ثبت کنید؛ برای پیام بانک، مبلغ کل را بزنید و «پخش خودکار».' +
+    '<br><b>۴.</b> قبض آب را در «هزینه‌ها ← آب‌بها و مطالبات» وارد کنید تا سهم هر واحد بر اساس نفرات محاسبه شود.' +
+    '<br><br>⚠️ داده‌ها روی همین گوشی ذخیره می‌شوند؛ پشتیبان‌گیری و (در صورت نیاز) همگام‌سازی دو نفره در «بیشتر» است.</div>' +
+    '<button class="btn block" style="margin-top:8px" onclick="device.welcomed=true;saveDevice();closeModal()">شروع می‌کنم</button>');
+}
+
+/* ================= راه‌اندازی ================= */
+function initApp(){
+  loadDevice();
+  loadState();
+  applyTheme();
+  ensureAllMonths();
+  $('#brandIcon').innerHTML = ic('building');
+  $('#btnQuickBackup').innerHTML = ic('down');
+  buildNav();
+  renderHeader();
+  showTab('dashboard');
+  showWelcome();
+  Sync.init();
+}
+/* ثبت Service Worker برای نصب و کار آفلاین */
+if('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')){
+  window.addEventListener('load', function(){
+    navigator.serviceWorker.register('sw.js').catch(function(e){ console.log('SW:', e); });
+  });
+}
+initApp();
+</script>
+</body>
+</html>

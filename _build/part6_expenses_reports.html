@@ -1,0 +1,496 @@
+
+/* ================= هزینه‌ها ================= */
+function renderExpenses(){
+  var flt = _ui.expFilter || 'all';
+  var es = state.expenses.slice().sort(function(a, b){
+    return (b.y*10000 + b.m*100 + b.d) - (a.y*10000 + a.m*100 + a.d) || (b.ts||0) - (a.ts||0);
+  });
+  if(flt !== 'all'){
+    var p = parseKey(flt);
+    es = es.filter(function(e){ return e.y === p.y && e.m === p.m; });
+  }
+
+  var opts = '<option value="all"' + (flt === 'all' ? ' selected' : '') + '>همه ماه‌ها</option>';
+  var ms = monthList().slice().reverse();
+  for(var i = 0; i < ms.length; i++) opts += '<option value="' + ms[i] + '"' + (ms[i] === flt ? ' selected' : '') + '>' + monthLabel(ms[i]) + '</option>';
+
+  var h = '<div class="sec-title"><h2>' + ic('up') + ' هزینه‌های پرداختی ساختمان</h2></div>';
+  h += '<div class="frow" style="margin-bottom:12px;align-items:center">' +
+    '<div style="flex:1"><select class="inp" onchange="_ui.expFilter=this.value;renderExpenses()">' + opts + '</select></div>' +
+    '<button class="btn" onclick="expenseModal()">' + ic('plus') + ' هزینه جدید</button></div>';
+
+  if(!es.length){
+    h += '<div class="card"><div class="empty">' + ic('receipt') + '<div class="t">هزینه‌ای ثبت نشده</div>' +
+      '<div class="s">با دکمه «هزینه جدید» اولین هزینه را ثبت کنید</div></div></div>';
+  } else {
+    var sum = 0;
+    h += '<div class="card rowlist">';
+    for(var j = 0; j < es.length; j++){
+      var e = es[j], c = catById(e.cat);
+      sum += e.amount;
+      var extra = '';
+      if(e.split === 'units' && e.unitIds && e.unitIds.length){
+        var names = [];
+        for(var qi = 0; qi < Math.min(3, e.unitIds.length); qi++){
+          var uu = unitById(e.unitIds[qi]);
+          if(uu) names.push('واحد ' + pd(uu.no));
+        }
+        extra = ' · ' + names.join('، ') + (e.unitIds.length > 3 ? ' و…' : '');
+      }
+      h += '<div class="rowitem" onclick="expenseModal(' + esc(JSON.stringify(e.id)) + ')">' +
+        '<span class="avat gray"><span class="dot" style="background:' + c.color + '"></span></span>' +
+        '<div class="grow"><div class="t1">' + esc(e.title) + '</div>' +
+        '<div class="t2">' + fmtJDate(e.y, e.m, e.d) + ' · ' + esc(c.name) + ' · از ' + esc(accountName(e.accountId)) + ' · ' + splitLabel(e) + extra + '</div></div>' +
+        '<div class="side money neg">' + money(e.amount) + '</div></div>';
+    }
+    h += '<div class="rowitem" style="cursor:default;border-bottom:0"><div class="grow t1">جمع</div>' +
+      '<div class="side money neg">' + money(sum) + '</div></div></div>';
+  }
+
+  /* ---- آب‌بها و مطالبات از واحدها ---- */
+  h += '<div class="sec-title" style="margin-top:20px"><h2>' + ic('drop') + ' آب‌بها و مطالبات از واحدها</h2>' +
+    '<button class="btn sm ghost" onclick="shareModal()">' + ic('plus') + ' سهم جدید</button></div>';
+
+  var shs = (state.shares || []).slice().sort(function(a, b){ return a.period < b.period ? 1 : -1; });
+  if(!shs.length){
+    h += '<div class="card"><div class="empty">' + ic('drop') + '<div class="t">سهمی ثبت نشده</div>' +
+      '<div class="s">قبض آب ساختمان یا هر مبلغ قابل تقسیم دیگر را اینجا وارد کنید تا سهم هر واحد محاسبه شود</div></div></div>';
+  } else {
+    h += '<div class="card rowlist">';
+    for(var q = 0; q < shs.length; q++){
+      var sh = shs[q];
+      var tot = 0, rec = 0;
+      for(var w = 0; w < state.units.length; w++){ tot += shareFor(sh, state.units[w]); rec += shareReceived(sh.id, state.units[w].id); }
+      var pct = tot > 0 ? Math.round(rec / tot * 100) : 0;
+      h += '<div class="rowitem" onclick="shareDetailModal(' + esc(JSON.stringify(sh.id)) + ')">' +
+        '<span class="avat" style="background:var(--info-soft);color:var(--info)">' + ic('drop') + '</span>' +
+        '<div class="grow"><div class="t1">' + esc(sh.title) + ' — ' + monthLabel(sh.period) + '</div>' +
+        '<div class="t2">' + shareModeLabel(sh) + ' · مجموع سهم‌ها: ' + money(tot) + ' تومان</div>' +
+        '<div class="bar-wrap"><span class="bar-in" style="width:' + clamp(pct,0,100) + '%"></span></div></div>' +
+        '<div class="side"><div class="money pos num">' + money(rec) + '</div><div class="tiny muted">وصول‌شده</div></div>' +
+        '</div>';
+    }
+    h += '</div>';
+  }
+
+  $('#tab-expenses').innerHTML = h;
+}
+function shareModeLabel(sh){
+  if(sh.mode === 'persons') return 'تقسیم بر اساس نفرات';
+  if(sh.mode === 'manual') return 'تعیین دستی سهم‌ها';
+  return 'تقسیم متساوی';
+}
+
+var _expSplit = 'equal';
+var _expUnits = [];
+function expenseModal(expId){
+  var e = null;
+  if(expId){
+    for(var i = 0; i < state.expenses.length; i++) if(state.expenses[i].id === expId) e = state.expenses[i];
+    if(!e) return;
+  }
+  var t = jToday();
+  var ttl = e ? e.title : '', amt = e ? e.amount : '', cat = e ? e.cat : 'nazafat';
+  var yy = e ? e.y : t.jy, mm = e ? e.m : t.jm, dd = e ? e.d : t.jd;
+  var note = e ? (e.note || '') : '';
+  var accSel = e ? e.accountId : (activeAccounts()[0] ? activeAccounts()[0].id : '');
+  _expSplit = e ? e.split : 'equal';
+  _expUnits = e && e.unitIds ? e.unitIds.slice() : [];
+
+  var copts = '';
+  for(var c = 0; c < CATS.length; c++) copts += '<option value="' + CATS[c].id + '"' + (CATS[c].id === cat ? ' selected' : '') + '>' + CATS[c].name + '</option>';
+
+  var h = modalHead(e ? 'ویرایش هزینه' : 'ثبت هزینه جدید') +
+    '<div class="field"><label>عنوان هزینه</label><input class="inp" id="eTitle" value="' + esc(ttl) + '" placeholder="مثلاً قبض آب مشترک — پاییز"></div>' +
+    '<div class="frow">' +
+    '<div class="field"><label>مبلغ (تومان)</label><input class="inp num amt-in" id="eAmount" inputmode="decimal" data-words="1" value="' + (amt ? group3(String(amt)) : '') + '"><div class="inwords" id="eAmountWords"></div></div>' +
+    '<div class="field"><label>دسته</label><select class="inp" id="eCat">' + copts + '</select></div></div>' +
+    '<div class="field"><label>پرداخت از حساب</label><select class="inp" id="eAcc">' + accountOptionsHtml(accSel) + '</select></div>' +
+    dateSelectsHtml('e', yy, mm, dd) +
+    '<div class="field"><label>نحوه تقسیم بین واحدها (برای گزارش شفافیت)</label><div class="radio-row" id="eSplitRow">' +
+    '<span class="radio-pill' + (_expSplit === 'equal' ? ' sel' : '') + '" data-v="equal" onclick="setExpSplit(\'equal\')">متساوی بین همه</span>' +
+    '<span class="radio-pill' + (_expSplit === 'area' ? ' sel' : '') + '" data-v="area" onclick="setExpSplit(\'area\')">بر اساس متراژ</span>' +
+    '<span class="radio-pill' + (_expSplit === 'units' ? ' sel' : '') + '" data-v="units" onclick="setExpSplit(\'units\')">واحدهای مشخص</span>' +
+    '</div></div>' +
+    '<div class="field" id="eUnitsBox" style="display:none"><label>واحدهای مشمول را انتخاب کنید</label><div class="checklist" id="eUnitsList"></div></div>' +
+    '<div class="field"><label>یادداشت (اختیاری)</label><input class="inp" id="eNote" value="' + esc(note) + '"></div>' +
+    (e && canManage() ? '<button class="btn red block" style="margin-bottom:8px" onclick="deleteExpense(\'' + e.id + '\')">' + ic('trash') + ' حذف هزینه</button>' : '') +
+    '<button class="btn block" onclick="saveExpense(' + esc(JSON.stringify(e ? e.id : null)) + ')">' + ic('check') + ' ذخیره</button>';
+  openModal(h);
+  renderExpUnitsList();
+}
+function setExpSplit(v){
+  _expSplit = v;
+  $$('#eSplitRow .radio-pill').forEach(function(p){ p.classList.toggle('sel', p.getAttribute('data-v') === v); });
+  var box = $('#eUnitsBox');
+  if(box) box.style.display = v === 'units' ? 'block' : 'none';
+}
+function renderExpUnitsList(){
+  var box = $('#eUnitsList');
+  if(!box) return;
+  var us = activeUnits().slice().sort(function(a, b){ return a.no - b.no; });
+  var h = '';
+  for(var i = 0; i < us.length; i++){
+    var u = us[i], on = _expUnits.indexOf(u.id) >= 0;
+    h += '<label class="checkitem"><input type="checkbox" ' + (on ? 'checked' : '') + ' onchange="toggleExpUnit(\'' + u.id + '\',this.checked)">' +
+      '<span>' + esc(unitName(u)) + '</span></label>';
+  }
+  box.innerHTML = h;
+}
+function toggleExpUnit(id, on){
+  if(on){ if(_expUnits.indexOf(id) < 0) _expUnits.push(id); }
+  else { _expUnits = _expUnits.filter(function(x){ return x !== id; }); }
+}
+function saveExpense(expId){
+  var title = $('#eTitle').value.trim();
+  var amount = parseNum($('#eAmount').value);
+  if(!title){ toast('عنوان هزینه را وارد کنید'); return; }
+  if(amount <= 0){ toast('مبلغ را وارد کنید'); return; }
+  if(_expSplit === 'units' && !_expUnits.length){ toast('حداقل یک واحد را انتخاب کنید'); return; }
+  var dt = readDate('e');
+  var rec = {
+    id: expId || uid(),
+    title: title,
+    cat: $('#eCat').value,
+    accountId: $('#eAcc').value,
+    amount: amount,
+    y: dt.y, m: dt.m, d: dt.d,
+    split: _expSplit,
+    unitIds: _expSplit === 'units' ? _expUnits.slice() : [],
+    note: $('#eNote').value.trim(),
+    ts: Date.now()
+  };
+  if(expId){
+    for(var i = 0; i < state.expenses.length; i++) if(state.expenses[i].id === expId) state.expenses[i] = rec;
+  } else {
+    state.expenses.push(rec);
+  }
+  save(); closeModal(); toast('هزینه ثبت شد ✓'); renderAll();
+}
+function deleteExpense(expId){
+  if(!canManage()) return;
+  if(!confirm('این هزینه حذف شود؟')) return;
+  state.expenses = state.expenses.filter(function(e){ return e.id !== expId; });
+  markDeleted('expenses', expId);
+  save(); closeModal(); toast('هزینه حذف شد'); renderAll();
+}
+
+/* ================= آب‌بها و مطالبات (سهم‌ها) ================= */
+var _shMode = 'persons';
+var _shTierRates = null;
+function shareModal(shareId){
+  var sh = null;
+  if(shareId){
+    for(var i = 0; i < (state.shares || []).length; i++) if(state.shares[i].id === shareId) sh = state.shares[i];
+    if(!sh) return;
+  }
+  var t = jToday();
+  _shMode = sh ? sh.mode : 'persons';
+  _shTierRates = (sh && sh.rates) ? sh.rates : null;
+  var title = sh ? sh.title : 'آب‌بها';
+  var total = sh ? sh.total : '';
+  var note = sh ? (sh.note || '') : '';
+
+  var h = modalHead(sh ? 'ویرایش سهم' : 'سهم جدید (آب‌بها / مطالبات)') +
+    '<div class="card tiny muted" style="margin-bottom:12px;line-height:1.9">' + ic('info') + ' <b>سازوکار:</b> ۱) عنوان و دوره را مشخص کنید ۲) مبلغ کل یا تعرفه خانوار را وارد کنید تا سهم هر واحد بدهکار شود ۳) اگر تیک «ثبت همزمان به‌عنوان هزینه» باشد، قبض از صندوق پرداخت می‌شود ۴) وصول از هر واحد: ثبت دریافت → «آب‌بها / مطالبات» ۵) وضعیت وصول در «جزئیات و وصول» دیده می‌شود.</div>' +
+    '<div class="frow">' +
+    '<div class="field"><label>عنوان</label><input class="inp" id="shTitle" value="' + esc(title) + '" placeholder="مثلاً آب‌بها"></div>' +
+    '<div class="field"><label>دوره (ماه)</label><select class="inp" id="shPeriod">' + monthOptionsHtml(sh ? sh.period : keyOf(jToday()), false) + '</select></div></div>' +
+    '<div class="field" id="shTotalBox"' + (_shMode === 'tier' ? ' style="display:none"' : '') + '><label>مبلغ کل دوره (تومان) — برای محاسبه خودکار</label><input class="inp num amt-in" id="shTotal" inputmode="decimal" data-words="1" value="' + (total ? group3(String(total)) : '') + '" placeholder="مثلاً ۱٬۵۰۰٬۰۰۰"><div class="inwords" id="shTotalWords"></div></div>' +
+    '<div id="shTierBox"' + (_shMode === 'tier' ? '' : ' style="display:none"') + '>' +
+    '<div class="field"><label>تعرفه هر اندازه خانوار (تومان) — مبلغ ثابت برای هر خانوار</label>' +
+    '<div class="tier-grid">' +
+    tierInputHtml(1, 'تک‌نفره') + tierInputHtml(2, 'دو‌نفره') + tierInputHtml(3, 'سه‌نفره') +
+    tierInputHtml(4, 'چهارنفره') + tierInputHtml(5, 'پنج‌نفره') + tierInputHtml(6, '۶ نفر و بیشتر') +
+    '</div><div class="inwords" id="shTierSum" style="margin-top:6px"></div></div></div>' +
+    '<div class="field"><label>روش تقسیم</label><div class="seg" id="shModeSeg">' +
+    '<button type="button" class="' + (_shMode === 'persons' ? 'sel' : '') + '" data-v="persons" onclick="setShMode(\'persons\')">بر اساس نفرات</button>' +
+    '<button type="button" class="' + (_shMode === 'equal' ? 'sel' : '') + '" data-v="equal" onclick="setShMode(\'equal\')">متساوی</button>' +
+    '<button type="button" class="' + (_shMode === 'tier' ? 'sel' : '') + '" data-v="tier" onclick="setShMode(\'tier\')">تعرفه خانوار</button>' +
+    '<button type="button" class="' + (_shMode === 'manual' ? 'sel' : '') + '" data-v="manual" onclick="setShMode(\'manual\')">دستی</button>' +
+    '</div><div class="tiny muted" id="shModeHint" style="margin-top:6px">' + shModeHint() + '</div></div>' +
+    '<div class="field"><label>یادداشت (اختیاری)</label><input class="inp" id="shNote" value="' + esc(note) + '"></div>' +
+    (!sh ? '<label class="checkitem" style="border:1.5px solid var(--line);border-radius:12px;margin-bottom:10px"><input type="checkbox" id="shAsExpense" checked>' +
+      '<span>همزمان به‌عنوان هزینه ساختمان ثبت شود (پرداخت از حساب:)</span></label>' +
+    '<select class="inp" id="shExpAcc" style="margin-bottom:10px">' + accountOptionsHtml(activeAccounts()[0] ? activeAccounts()[0].id : '') + '</select>' : '') +
+    (sh && canManage() ? '<button class="btn red block" style="margin-bottom:8px" onclick="deleteShare(\'' + sh.id + '\')">' + ic('trash') + ' حذف سهم</button>' : '') +
+    '<button class="btn block" onclick="saveShare(' + esc(JSON.stringify(sh ? sh.id : null)) + ')">' + ic('check') + ' ذخیره و محاسبه سهم‌ها</button>';
+  openModal(h);
+  if(_shMode === 'tier') shTierSum();
+}
+var TIER_LBL = ['تک‌نفره','دو‌نفره','سه‌نفره','چهارنفره','پنج‌نفره','۶ نفر و بیشتر'];
+function tierInputHtml(n, lbl){
+  var val = (_shTierRates && _shTierRates[n]) ? group3(String(_shTierRates[n])) : '';
+  return '<div class="tier-cell"><span class="tiny muted">' + lbl + '</span>' +
+    '<input class="inp sm num amt-in" id="shTier' + n + '" inputmode="decimal" value="' + val + '" placeholder="۰" oninput="shTierSum()"></div>';
+}
+function shTierSum(){
+  var rates = readTierRates();
+  var tot = 0, us = activeUnits();
+  for(var i = 0; i < us.length; i++){
+    var p = clamp(+us[i].persons || 1, 1, 6);
+    tot += rates[p] || 0;
+  }
+  var el = $('#shTierSum');
+  if(el) el.innerHTML = tot > 0 ? 'جمع سهم‌ها: <b class="num">' + money(tot) + ' تومان</b> برای ' + pd(us.length) + ' واحد' : '';
+}
+function readTierRates(){
+  var r = {};
+  for(var n = 1; n <= 6; n++){
+    var el = $('#shTier' + n);
+    if(el){ var v = parseNum(el.value); if(v > 0) r[n] = v; }
+  }
+  return r;
+}
+function shModeHint(){
+  if(_shMode === 'persons'){
+    var tot = 0;
+    for(var i = 0; i < activeUnits().length; i++) tot += (+activeUnits()[i].persons || 1);
+    return 'سهم هر واحد = مبلغ کل × نفرات آن واحد ÷ نفرات کل ساختمان (' + pd(tot) + ' نفر). تعداد نفرات هر واحد در پروفایل همان واحد قابل تنظیم است.';
+  }
+  if(_shMode === 'tier') return 'مناسب تابستان: برای هر اندازه خانوار (۱نفره، ۲نفره، ۳نفره و…) یک مبلغ ثابت تعیین می‌کنید؛ سهم هر واحد همان تعرفه طبقه خودش است.';
+  if(_shMode === 'manual') return 'سهم هر واحد را در مرحله بعد به‌صورت دستی وارد می‌کنید.';
+  return 'مبلغ کل به‌طور مساوی بین همه واحدهای فعال تقسیم می‌شود.';
+}
+function setShMode(v){
+  _shMode = v;
+  if(v !== 'tier') _shTierRates = null;
+  $$('#shModeSeg button').forEach(function(b){ b.classList.toggle('sel', b.getAttribute('data-v') === v); });
+  var hint = $('#shModeHint');
+  if(hint) hint.innerHTML = shModeHint();
+  var tb = $('#shTotalBox'), tier = $('#shTierBox');
+  if(tb) tb.style.display = v === 'tier' ? 'none' : 'block';
+  if(tier) tier.style.display = v === 'tier' ? 'block' : 'none';
+  if(v === 'tier') shTierSum();
+}
+function saveShare(shareId){
+  var title = $('#shTitle').value.trim();
+  if(!title){ toast('عنوان را وارد کنید'); return; }
+  var rates = null;
+  var total = 0;
+  if(_shMode === 'tier'){
+    rates = readTierRates();
+    var nRate = 0; for(var rr in rates) nRate++;
+    if(!nRate){ toast('حداقل تعرفه یک اندازه خانوار را وارد کنید'); return; }
+  } else {
+    total = parseNum($('#shTotal').value);
+    if(_shMode !== 'manual' && total <= 0){ toast('مبلغ کل را وارد کنید'); return; }
+  }
+  var rec = null;
+  var isNew = false;
+  if(shareId){
+    for(var i = 0; i < state.shares.length; i++) if(state.shares[i].id === shareId) rec = state.shares[i];
+    if(!rec) return;
+  } else {
+    rec = { id:uid(), ts:Date.now() };
+    isNew = true;
+    state.shares.push(rec);
+  }
+  rec.title = title;
+  rec.period = $('#shPeriod').value;
+  rec.mode = _shMode;
+  rec.note = $('#shNote').value.trim();
+  rec.ts = Date.now();
+  rec.rates = rates;
+  /* محاسبه و فریز سهم‌ها */
+  if(rec.mode === 'persons'){
+    var totP = 0, us = activeUnits();
+    for(var j = 0; j < us.length; j++) totP += (+us[j].persons || 1);
+    var sh2 = {};
+    total = 0;
+    for(var q = 0; q < us.length; q++){
+      var p = (+us[q].persons || 1);
+      var v = totP > 0 ? Math.round(total * p / totP) : 0;
+      sh2[us[q].id] = v;
+    }
+    /* total اینجا هنوز مقدار ورودی است */
+    rec.shares = sh2;
+    rec.total = total;
+  } else if(rec.mode === 'equal'){
+    var n = Math.max(1, activeUnits().length);
+    var sh3 = {};
+    for(var w = 0; w < activeUnits().length; w++) sh3[activeUnits()[w].id] = Math.round(total / n);
+    rec.shares = sh3;
+    rec.total = total;
+  } else if(rec.mode === 'tier'){
+    var us4 = activeUnits(), sh4 = {}, sum4 = 0;
+    for(var z = 0; z < us4.length; z++){
+      var pz = clamp(+us4[z].persons || 1, 1, 6);
+      var vz = rates[pz] || 0;
+      sh4[us4[z].id] = vz;
+      sum4 += vz;
+    }
+    rec.shares = sh4;
+    rec.total = sum4;
+  } else {
+    if(!rec.shares) rec.shares = {};
+    if(!rec.total) rec.total = 0;
+  }
+  /* ثبت همزمان به‌عنوان هزینه */
+  if(isNew && $('#shAsExpense') && $('#shAsExpense').checked && rec.total > 0){
+    var dt = parseKey(rec.period);
+    state.expenses.push({
+      id: uid(), title: title + ' — ' + monthLabel(rec.period),
+      cat: 'shabake', accountId: $('#shExpAcc').value,
+      amount: rec.total, y: dt.y, m: dt.m, d: 15,
+      split: 'equal', unitIds: [], note: 'ثبت خودکار همراه با سهم ' + title, ts: Date.now()
+    });
+  }
+  save(); closeModal();
+  toast(isNew ? 'سهم‌ها محاسبه شد ✓' : 'سهم به‌روزرسانی شد ✓');
+  _shTierRates = null;
+  if(isNew) shareDetailModal(rec.id);
+  else renderAll();
+}
+function deleteShare(shareId){
+  if(!canManage()) return;
+  var hasRcpt = false;
+  for(var i = 0; i < state.payments.length; i++) if(state.payments[i].shareId === shareId) hasRcpt = true;
+  if(hasRcpt){ toast('ابتدا دریافت‌های این سهم را حذف کنید'); return; }
+  if(!confirm('این سهم حذف شود؟')) return;
+  state.shares = state.shares.filter(function(s){ return s.id !== shareId; });
+  markDeleted('shares', shareId);
+  save(); closeModal(); toast('سهم حذف شد'); renderAll();
+}
+function shareDetailModal(shareId){
+  var sh = null;
+  for(var i = 0; i < (state.shares || []).length; i++) if(state.shares[i].id === shareId) sh = state.shares[i];
+  if(!sh) return;
+  var us = state.units.slice().sort(function(a, b){ return a.no - b.no; });
+  var rows = '', tot = 0, rec = 0;
+  for(var j = 0; j < us.length; j++){
+    var u = us[j];
+    var amt = shareFor(sh, u), got = shareReceived(sh.id, u.id);
+    tot += amt; rec += got;
+    var st = amt === 0 ? '<span class="badge b-mut">—</span>' :
+      (got >= amt ? '<span class="badge b-ok">' + ic('check') + '</span>' :
+      (got > 0 ? '<span class="badge b-warn">ناقص</span>' : '<span class="badge b-danger">پرداخت‌نشده</span>'));
+    rows += '<tr class="clickable" onclick="closeModal();receiptModal(' + esc(JSON.stringify(u.id)) + ',null,null)">' +
+      '<td class="num muted">' + pd(u.no) + '</td>' +
+      '<td>' + esc(u.label || ('واحد ' + pd(u.no))) + '</td>' +
+      '<td class="lft num">' + money(amt) + '</td>' +
+      '<td class="lft num pos">' + (got ? money(got) : '—') + '</td>' +
+      '<td>' + st + '</td></tr>';
+  }
+  var manualEditable = sh.mode === 'manual' && canManage();
+  var modeTxt = sh.mode === 'tier' ? 'تعرفه خانوار (بر اساس تعداد نفراتِ زمانِ ساخت)' :
+    sh.mode === 'equal' ? 'مساوی بین همه واحدها' :
+    sh.mode === 'area' ? 'بر اساس متراژ' :
+    sh.mode === 'persons' ? 'بر اساس نفرات' : 'دستی';
+  var h = modalHead(esc(sh.title) + ' — ' + monthLabel(sh.period)) +
+    '<div class="card tiny" style="margin-bottom:10px;line-height:2;padding:10px 12px">' +
+    '<b>' + ic('info') + ' روش تقسیم:</b> ' + modeTxt +
+    (sh.mode === 'tier' && sh.rates ? ' · تعرفه‌ها: ' + [1,2,3,4,5,6].map(function(n){ return sh.rates[n] ? pd(n) + 'نفره ' + money(sh.rates[n]) : ''; }).filter(Boolean).join(' · ') : '') +
+    '<br><b>' + ic('down') + ' نحوه وصول:</b> روی ردیف هر واحد بزنید تا فرم دریافت باز شود؛ «بابت» را روی <b>' + esc(sh.title) + '</b> بگذارید و مبلغ را ثبت کنید. سهمِ وصول‌شده در ستون «وصولی» همین‌جا سبز می‌شود. اگر ساکن یک‌جا مبلغ بیشتری داد، از گزینه «پخش خودکار» در فرم دریافت استفاده کنید.</div>' +
+    (manualEditable ? '<div class="tiny muted" style="margin-bottom:8px">سهم‌ها دستی است؛ مقادیر را ویرایش و ذخیره کنید.</div>' : '') +
+    '<div style="overflow-x:auto;max-height:50vh"><table class="tbl"><thead><tr><th>#</th><th>واحد</th><th class="lft">سهم</th><th class="lft">وصولی</th><th>وضعیت</th></tr></thead><tbody>' +
+    rows + '</tbody><tfoot><tr><td colspan="2">جمع</td><td class="lft num">' + money(tot) + '</td><td class="lft num pos">' + money(rec) + '</td><td></td></tr></tfoot></table></div>' +
+    '<div class="frow" style="margin-top:12px">' +
+    '<button class="btn ghost" onclick="shareModal(' + esc(JSON.stringify(sh.id)) + ')">' + ic('edit') + ' ویرایش سهم</button>' +
+    '<button class="btn" onclick="closeModal();receiptModal(null,null,null)">دریافت جدید</button>' +
+    '</div>';
+  openModal(h);
+}
+
+/* ================= فرم واحد (پروفایل) ================= */
+function unitModal(unitId){
+  var u = null;
+  if(unitId){
+    u = unitById(unitId);
+    if(!u) return;
+  }
+  var ten = u ? (u.tenancy === 'tenant') : false;
+  var t = jToday();
+  function dateFields(idp, dt, label){
+    var y = dt ? dt.y : t.jy, m = dt ? dt.m : t.jm, d = dt ? dt.d : t.jd;
+    return dateSelectsHtml(idp, y, m, d).replace('<label>تاریخ</label>', '<label>' + label + '</label>');
+  }
+  var h = modalHead(u ? 'پروفایل ' + esc(unitName(u)) : 'افزودن واحد جدید') +
+    '<div class="frow">' +
+    '<div class="field"><label>شماره واحد</label><input class="inp num" id="uNo" inputmode="numeric" value="' + (u ? u.no : nextUnitNo()) + '"></div>' +
+    '<div class="field"><label>نام ساکن / مالک</label><input class="inp" id="uLabel" value="' + esc(u ? u.label : '') + '" placeholder="مثلاً خانم احمدی"></div></div>' +
+    '<div class="frow">' +
+    '<div class="field"><label>متراژ (متر مربع)</label><input class="inp num amt-in" id="uArea" inputmode="decimal" data-unit="متر" value="' + (u ? u.area : '') + '"></div>' +
+    '<div class="field"><label>تعداد نفرات (برای آب‌بها)</label><input class="inp num" id="uPersons" inputmode="numeric" value="' + (u ? (u.persons || 1) : 1) + '"></div></div>' +
+    '<div class="frow">' +
+    '<div class="field"><label>پارکینگ</label><input class="inp" id="uParking" value="' + esc(u ? u.parking : '') + '" placeholder="مثلاً P2"></div>' +
+    '<div class="field"><label>انباری</label><input class="inp" id="uStorage" value="' + esc(u ? u.storage : '') + '" placeholder="مثلاً S1"></div></div>' +
+    '<div class="frow">' +
+    '<div class="field"><label>شماره تماس</label><input class="inp num" id="uPhone" inputmode="tel" value="' + esc(u ? (u.phone || '') : '') + '" placeholder="۰۹۱۲..."></div>' +
+    '<div class="field"><label>شارژ اختصاصی ماهانه (تومان)</label><input class="inp num amt-in" id="uCharge" inputmode="decimal" data-words="1" value="' + (u && u.chargeOverride != null ? group3(String(u.chargeOverride)) : '') + '" placeholder="خالی = پیش‌فرض ساختمان"><div class="inwords" id="uChargeWords"></div></div></div>' +
+    '<div class="field"><label>شماره کارت/حساب بانکی ساکن (برای تشخیص خودکار واریز — چند کارت با / جدا کنید)</label>' +
+    '<input class="inp num" id="uCards" inputmode="numeric" value="' + esc(u ? (u.cards || '') : '') + '" placeholder="مثلاً ۶۲۱۹۸۶۱۰XXXXXX۱۲۳۴"></div>' +
+    '<div class="field"><label>وضعیت سکونت</label><div class="seg" id="uTenSeg">' +
+    '<button type="button" class="' + (!ten ? 'sel' : '') + '" data-v="owner" onclick="setTenancy(false)">مالک ساکن</button>' +
+    '<button type="button" class="' + (ten ? 'sel' : '') + '" data-v="tenant" onclick="setTenancy(true)">مستأجر</button>' +
+    '</div></div>' +
+    '<div id="uTenBox" style="display:' + (ten ? 'block' : 'none') + '">' +
+    '<div class="field"><label>نام مستأجر (اگر متفاوت است)</label><input class="inp" id="uTenantName" value="' + esc(u ? (u.tenantName || '') : '') + '"></div>' +
+    dateFields('us', u ? u.tenStart : null, 'تاریخ شروع سکونت') +
+    '<label class="checkitem" style="margin-bottom:6px"><input type="checkbox" id="uTenEndChk" ' + (u && u.tenEnd ? 'checked' : '') + ' onchange="document.getElementById(\'uTenEndBox\').style.display=this.checked?\'block\':\'none\'">' +
+    '<span>سکونت این واحد پایان یافته است</span></label>' +
+    '<div id="uTenEndBox" style="display:' + (u && u.tenEnd ? 'block' : 'none') + '">' +
+    dateFields('ue', u ? u.tenEnd : null, 'تاریخ پایان سکونت') +
+    '</div></div>' +
+    '<div class="field"><label>بدهی اولیه (تومان) — قبل از شروع استفاده از برنامه</label><input class="inp num amt-in" id="uOpenDebt" inputmode="decimal" data-words="1" value="' + (u && u.openingDebt ? group3(String(u.openingDebt)) : '') + '"><div class="inwords" id="uOpenDebtWords"></div></div>' +
+    '<div class="field"><label>یادداشت</label><input class="inp" id="uNote" value="' + esc(u ? u.note : '') + '"></div>' +
+    (u && canManage() ? '<button class="btn red block" style="margin-bottom:8px" onclick="deactivateUnit(\'' + u.id + '\')">' + ic('trash') + ' غیرفعال‌سازی واحد</button>' : '') +
+    '<button class="btn block" onclick="saveUnit(' + esc(JSON.stringify(u ? u.id : null)) + ')">' + ic('check') + ' ذخیره پروفایل</button>';
+  openModal(h);
+  window._uTenancy = ten;
+}
+function setTenancy(isTenant){
+  window._uTenancy = isTenant;
+  $$('#uTenSeg button').forEach(function(b){
+    b.classList.toggle('sel', (b.getAttribute('data-v') === 'tenant') === isTenant);
+  });
+  var box = $('#uTenBox');
+  if(box) box.style.display = isTenant ? 'block' : 'none';
+}
+function nextUnitNo(){
+  var mx = 0;
+  for(var i = 0; i < state.units.length; i++) mx = Math.max(mx, +state.units[i].no || 0);
+  return mx + 1;
+}
+function saveUnit(unitId){
+  var no = Math.round(parseNum($('#uNo').value));
+  if(no <= 0){ toast('شماره واحد معتبر نیست'); return; }
+  var rec = null;
+  if(unitId){
+    rec = unitById(unitId);
+  } else {
+    rec = { id:'u' + no, active:true, joinedMonth:keyOf(jToday()), parking:'', storage:'', note:'', openingDebt:0 };
+    state.units.push(rec);
+  }
+  rec.no = no;
+  rec.label = $('#uLabel').value.trim();
+  rec.area = parseNum($('#uArea').value);
+  rec.persons = Math.max(1, Math.round(parseNum($('#uPersons').value) || 1));
+  rec.phone = toEnDigits($('#uPhone').value.trim());
+  rec.cards = toEnDigits($('#uCards').value).replace(/[^\d\s\/,]+/g, ' ').trim();
+  rec.chargeOverride = $('#uCharge').value.trim() === '' ? null : parseNum($('#uCharge').value);
+  rec.openingDebt = parseNum($('#uOpenDebt').value);
+  rec.parking = $('#uParking').value.trim();
+  rec.storage = $('#uStorage').value.trim();
+  rec.note = $('#uNote').value.trim();
+  rec.tenancy = window._uTenancy ? 'tenant' : 'owner';
+  rec.tenantName = rec.tenancy === 'tenant' ? ($('#uTenantName') ? $('#uTenantName').value.trim() : '') : '';
+  rec.tenStart = rec.tenancy === 'tenant' ? readDate('us') : null;
+  if(rec.tenancy === 'tenant' && $('#uTenEndChk') && $('#uTenEndChk').checked){
+    rec.tenEnd = readDate('ue');
+  } else {
+    rec.tenEnd = null;
+  }
+  rec.ts = Date.now(); /* برای merge همگام‌سازی */
+  ensureAllMonths();
+  save(); closeModal(); toast('پروفایل واحد ذخیره شد ✓');
+  renderAll(); if(openUnitId){ openUnitId = rec.id; renderUnitSheet(); }
+}
+function deactivateUnit(unitId){
+  if(!canManage()) return;
+  var u = unitById(unitId);
+  if(!u) return;
+  if(!confirm('واحد ' + pd(u.no) + ' غیرفعال شود؟ (از لیست شارژ حذف می‌شود ولی تاریخچه‌اش حفظ می‌شود)')) return;
+  u.active = false;
+  save(); closeModal(); toast('واحد غیرفعال شد'); renderAll(); closeUnit();
+}

@@ -1,0 +1,923 @@
+
+/* ================= واحدها ================= */
+function renderUnits(){
+  ensureAllMonths();
+  var query = toEnDigits((_ui.unitSearch || '')).trim();
+  var us = state.units.filter(function(u){
+    if(u.active === false) return false;
+    if(!query) return true;
+    return (String(u.no).indexOf(query) >= 0) || (toEnDigits(u.label || '').indexOf(query) >= 0) || (toEnDigits(u.phone || '').indexOf(query) >= 0) || (toEnDigits(u.cards || '').indexOf(query) >= 0);
+  }).sort(function(a, b){ return a.no - b.no; });
+
+  var h = '<div class="searchbox">' + ic('search') +
+    '<input id="unitSearchInp" placeholder="جستجوی شماره، نام، تلفن یا کارت بانکی..." value="' + esc(_ui.unitSearch) + '" oninput="_ui.unitSearch=this.value;refreshUnitSearch()"></div>';
+
+  h += '<div class="sec-title"><h2>واحدهای فعال (' + pd(activeUnits().length) + ')</h2>' +
+    '<button class="btn sm ghost" onclick="unitModal()">' + ic('plus') + ' افزودن</button></div>';
+
+  if(!us.length){
+    h += '<div class="card"><div class="empty">' + ic('search') + '<div class="t">موردی یافت نشد</div></div></div>';
+  } else {
+    h += '<div class="card rowlist">';
+    for(var i = 0; i < us.length; i++){
+      var u = us[i];
+      var bal = unitBalance(u);
+      var btxt, bcls;
+      if(bal > 100){ btxt = 'بدهی'; bcls = 'b-danger'; }
+      else if(bal < -100){ btxt = 'بستانکار'; bcls = 'b-info'; }
+      else { btxt = 'تسویه'; bcls = 'b-ok'; }
+      var sub = pd(u.area) + ' متر · ' + pd(u.persons || 1) + ' نفر';
+      if(u.parking) sub += ' · پارکینگ ' + esc(u.parking);
+      if(u.storage) sub += ' · انباری ' + esc(u.storage);
+      if(u.tenancy === 'tenant') sub += ' · مستأجر';
+      h += '<div class="rowitem" onclick="openUnit(' + esc(JSON.stringify(u.id)) + ')">' +
+        '<span class="avat' + (bal > 100 ? ' danger' : '') + '">' + pd(u.no) + '</span>' +
+        '<div class="grow"><div class="t1">' + esc(u.label || ('واحد ' + pd(u.no))) + '</div>' +
+        '<div class="t2">' + sub + '</div></div>' +
+        '<div class="side"><div class="money ' + (bal > 100 ? 'neg' : (bal < -100 ? 'neu' : 'pos')) + '">' + money(bal) + '</div>' +
+        '<div style="text-align:left;margin-top:3px"><span class="badge ' + bcls + '">' + btxt + '</span></div></div>' +
+        '</div>';
+    }
+    h += '</div>';
+  }
+
+  var inact = state.units.filter(function(u){ return u.active === false; });
+  if(inact.length){
+    h += '<div class="sec-title"><h2 class="muted">غیرفعال (' + pd(inact.length) + ')</h2></div><div class="card rowlist">';
+    for(var j = 0; j < inact.length; j++){
+      var w = inact[j];
+      h += '<div class="rowitem" onclick="openUnit(' + esc(JSON.stringify(w.id)) + ')">' +
+        '<span class="avat gray">' + pd(w.no) + '</span>' +
+        '<div class="grow"><div class="t1 muted">' + esc(w.label || ('واحد ' + pd(w.no))) + '</div><div class="t2">غیرفعال</div></div>' +
+        '<span class="iconchip" onclick="event.stopPropagation();restoreUnit(' + esc(JSON.stringify(w.id)) + ')" title="فعال‌سازی">' + ic('check') + '</span>' +
+        '</div>';
+    }
+    h += '</div>';
+  }
+  $('#tab-units').innerHTML = h;
+}
+function refreshUnitSearch(){
+  var inp = $('#unitSearchInp');
+  var pos = inp ? inp.selectionStart : null;
+  renderUnits();
+  var inp2 = $('#unitSearchInp');
+  if(inp2 && pos != null){ inp2.focus(); try{ inp2.setSelectionRange(pos, pos); }catch(e){} }
+}
+function restoreUnit(id){
+  var u = unitById(id);
+  if(u){ u.active = true; u.joinedMonth = u.joinedMonth || keyOf(jToday()); save(); toast('واحد فعال شد'); renderUnits(); }
+}
+
+/* --- پرونده واحد (پروفایل شخصی) --- */
+var openUnitId = null;
+function openUnit(id){
+  openUnitId = id;
+  renderUnitSheet();
+  $('#unitOverlay').classList.add('open');
+}
+function closeUnit(){
+  $('#unitOverlay').classList.remove('open');
+  openUnitId = null;
+}
+function renderUnitSheet(){
+  var u = unitById(openUnitId);
+  if(!u){ closeUnit(); return; }
+  var bal = unitBalance(u);
+  var h = '<div class="grip"></div><div class="sheet-head"><h3>' + esc(unitName(u)) +
+    (u.active === false ? ' <span class="badge b-mut">غیرفعال</span>' : '') + '</h3>' +
+    '<button class="iconbtn" style="background:var(--card2);color:var(--muted)" onclick="closeUnit()">' + ic('x') + '</button></div>';
+
+  h += '<div class="stat" style="margin-bottom:12px"><div class="lbl">تراز واحد</div>' +
+    '<div class="val num ' + (bal > 100 ? 'neg' : (bal < -100 ? 'neu' : 'pos')) + '">' + money(bal) + ' <span class="unit">تومان</span></div>' +
+    '<div class="small muted">' + (bal > 100 ? 'بدهی به صندوق' : (bal < -100 ? 'بستانکاری از صندوق' : 'تسویه‌شده')) + '</div></div>';
+
+  /* پروفایل — کارت بازطراحی‌شده */
+  var curRes = (u.tenancy === 'tenant') ? (u.tenantName || u.label || '—') : (u.label || '—');
+  var tenTxt = u.tenancy === 'tenant' ? 'مستأجر' : 'مالک ساکن';
+  var tenRange = '';
+  if(u.tenancy === 'tenant'){
+    if(u.tenStart) tenRange += 'از ' + fmtJDate(u.tenStart.y, u.tenStart.m, u.tenStart.d || 1);
+    tenRange += u.tenEnd ? ' تا ' + fmtJDate(u.tenEnd.y, u.tenEnd.m, u.tenEnd.d || 1) : ' — تا اطلاع بعدی';
+  }
+  var past = u.pastTenancies || [];
+  var pastOwn = u.pastOwners || [];
+  var ownerNm = u.ownerName || u.label || '—';
+  var ownNote = '';
+  if(u.ownerStart) ownNote += 'مالکیت «' + esc(ownerNm) + '» از ' + fmtJDate(u.ownerStart.y, u.ownerStart.m, u.ownerStart.d || 1);
+  var prof = '<div class="card" style="margin-bottom:12px">' +
+    '<div style="display:flex;align-items:center;gap:8px;margin-bottom:11px">' +
+    '<div class="t1" style="flex:1">' + ic('users') + ' پروفایل واحد</div>' +
+    '<button class="iconbtn sm soft" title="ویرایش پروفایل" onclick="unitModal(' + esc(JSON.stringify(u.id)) + ')">' + ic('edit') + '</button>' +
+    '</div>' +
+    '<div class="prof-grid">' +
+    pcellHtml('مالک', esc(ownerNm)) +
+    pcellHtml('ساکن', esc(curRes)) +
+    pcellHtml('وضعیت', tenTxt) +
+    pcellHtml('متراژ', pd(u.area) + ' متر') +
+    pcellHtml('نفرات', pd(u.persons || 1) + ' نفر') +
+    pcellHtml('پارکینگ', u.parking ? esc(u.parking) : '—') +
+    pcellHtml('انباری', u.storage ? esc(u.storage) : '—') +
+    pcellHtml('کارت بانکی', cardsShort(u)) +
+    pcellHtml('تماس', u.phone ? pd(toEnDigits(u.phone)) : '—') +
+    pcellHtml('شارژ ماهانه', u.chargeOverride != null ? money(u.chargeOverride) + ' <span class="tiny muted">(اختصاصی)</span>' : 'پیش‌فرض ساختمان') +
+    '</div>' +
+    (ownNote ? '<div class="prof-note">' + ic('bank') + ' ' + ownNote + '</div>' : '') +
+    (u.tenancy === 'tenant' && tenRange ? '<div class="prof-note">' + ic('calendar') + ' دوره سکونت: ' + tenRange + '</div>' : '') +
+    (pastOwn.length ? '<div class="prof-note">' + ic('info') + ' مالکین قبلی: ' + pastOwn.map(function(p){ return esc(p.name || '—'); }).join('، ') + '</div>' : '') +
+    (past.length ? '<div class="prof-note">' + ic('info') + ' سابقه مستأجرین: ' + past.map(function(p){ return esc(p.name || '—'); }).join('، ') + '</div>' : '') +
+    (u.note ? '<div class="prof-note">' + ic('info') + ' ' + esc(u.note) + '</div>' : '') +
+    '<div class="frow" style="margin-top:11px;flex-wrap:wrap">' +
+    '<button class="btn sm ghost" style="flex:1 1 45%" onclick="changeResidentModal(' + esc(JSON.stringify(u.id)) + ')">' + ic('swap') + ' تغییر ساکن</button>' +
+    '<button class="btn sm ghost" style="flex:1 1 45%" onclick="changeOwnerModal(' + esc(JSON.stringify(u.id)) + ')">' + ic('bank') + ' تغییر مالک</button>' +
+    (u.phone ? '<a class="btn sm ghost" style="flex:1 1 45%;text-decoration:none;justify-content:center" href="tel:' + toEnDigits(u.phone) + '">' + ic('phone') + ' تماس</a>' : '') +
+    '</div></div>';
+  h += prof;
+
+  if(u.active !== false){
+    h += '<button class="btn block" style="margin-bottom:14px" onclick="receiptModal(' + esc(JSON.stringify(u.id)) + ')">' + ic('plus') + ' ثبت دریافت</button>';
+  }
+
+  /* دفتر تراز با دلیل */
+  h += '<div class="card"><h3>' + ic('receipt') + ' صورتحساب (تراز با دلیل)</h3><div style="overflow-x:auto"><table class="tbl">' +
+    '<thead><tr><th>شرح</th><th class="lft">بدهکار</th><th class="lft">بستانکار</th><th class="lft">مانده</th></tr></thead><tbody>';
+  var led = unitLedger(u);
+  for(var i = 0; i < led.length; i++){
+    var r = led[i];
+    h += '<tr><td><div class="led-desc">' + r.desc + '</div><div class="led-reason">' + r.reason + '</div></td>' +
+      '<td class="lft num neg">' + (r.debit ? money(r.debit) : '—') + '</td>' +
+      '<td class="lft num pos">' + (r.credit ? money(r.credit) : '—') + '</td>' +
+      '<td class="lft num' + (r.run > 100 ? ' neg' : (r.run < -100 ? ' neu' : ' pos')) + '">' + money(r.run) + '</td></tr>';
+  }
+  if(!led.length) h += '<tr><td colspan="4" style="text-align:center" class="muted">موردی ثبت نشده</td></tr>';
+  h += '</tbody><tfoot><tr><td>تراز نهایی</td><td colspan="2"></td><td class="lft num">' + money(bal) + '</td></tr></tfoot></table></div></div>';
+
+  h += '<div class="card small muted" style="margin-bottom:14px">«بدهکار» یعنی بدهی واحد به صندوق (شارژ، آب‌بها و…) و «بستانکار» یعنی دریافت‌ها و پیش‌پرداخت‌ها. مانده آخرین ردیف = تراز واحد است.</div>';
+
+  /* دریافت‌های اخیر */
+  var pays = state.payments.filter(function(p){ return p.unitId === u.id; }).sort(function(a, b){ return (b.ts||0) - (a.ts||0); });
+  h += '<div class="sec-title"><h2>دریافت‌ها (' + pd(pays.length) + ')</h2>' +
+    '<button class="btn sm ghost" onclick="printUnit(' + esc(JSON.stringify(u.id)) + ')">' + ic('printer') + ' چاپ</button></div>';
+  if(!pays.length){
+    h += '<div class="card"><div class="empty">' + ic('wallet') + '<div class="t">دریافتی ثبت نشده</div></div></div>';
+  } else {
+    h += '<div class="card rowlist">';
+    for(var p = 0; p < pays.length; p++){
+      var pay = pays[p];
+      h += '<div class="rowitem" onclick="receiptModal(' + esc(JSON.stringify(u.id)) + ',null,' + esc(JSON.stringify(pay.id)) + ')">' +
+        '<span class="avat">' + ic('down') + '</span>' +
+        '<div class="grow"><div class="t1 num">' + money(pay.amount) + ' تومان</div>' +
+        '<div class="t2">' + receiptPurposeText(pay) + ' · ' + fmtJDate(pay.y, pay.m, pay.d) +
+        ' · ' + esc(accountName(pay.accountId)) +
+        resTag(u, pay.y, pay.m, pay.d) +
+        (pay.note ? ' · ' + esc(pay.note) : '') + '</div></div>' + ic('chevL') + '</div>';
+    }
+    h += '</div>';
+  }
+  $('#unitSheet').innerHTML = h;
+  $('#unitSheet').scrollTop = 0;
+}
+function receiptPurposeText(pay){
+  if(pay.purpose === 'share'){
+    var sh = null;
+    for(var i = 0; i < (state.shares || []).length; i++) if(state.shares[i].id === pay.shareId) sh = state.shares[i];
+    return 'بابت ' + (sh ? esc(sh.title) + ' ' + monthLabel(sh.period) : 'سهم مطالبات');
+  }
+  if(pay.purpose === 'reason'){
+    var rs = reasonById(pay.reasonId);
+    return 'بابت ' + (rs ? esc(rs.title) : 'دلیل سفارشی');
+  }
+  if(pay.purpose === 'onAccount') return 'بستانکار عمومی (حساب جاری واحد)';
+  return 'بابت شارژ ' + monthLabel(pay.month || pay.forMonth);
+}
+
+/* --- دفتر تراز واحد: هر ردیف با دلیل --- */
+function unitLedger(u){
+  var cur = keyOf(jToday());
+  var items = [];
+  if(+u.openingDebt) items.push({ ord:0, ym:0, d:0, seq:0, desc:'بدهی اولیه', reason:'قبل از شروع استفاده از برنامه', debit:+u.openingDebt });
+  var ms = monthList();
+  for(var i = 0; i < ms.length; i++){
+    var k = ms[i];
+    if(u.joinedMonth && k < u.joinedMonth) continue;
+    var due = unitDue(k, u);
+    if(due > 0){
+      var kk = parseKey(k);
+      items.push({ ord:1, ym:ymNum(k), d:1, seq:i, desc:'شارژ ماهانه', reason:monthLabel(k) + (u.chargeOverride != null ? ' (شارژ اختصاصی)' : '') + ownTag(u, kk.y, kk.m), debit:due });
+    }
+  }
+  var shares = state.shares || [];
+  for(var s = 0; s < shares.length; s++){
+    var sh = shares[s];
+    if(sh.period > cur) continue;
+    var amt = shareFor(sh, u);
+    if(amt > 0){
+      var sk = parseKey(sh.period);
+      items.push({ ord:1, ym:ymNum(sh.period), d:1, seq:100 + s, desc:esc(sh.title), reason:'دوره ' + monthLabel(sh.period) + ownTag(u, sk.y, sk.m), debit:amt });
+    }
+  }
+  var pm = state.payments.filter(function(p){ return p.unitId === u.id; });
+  for(var p = 0; p < pm.length; p++){
+    var pay = pm[p];
+    items.push({ ord:2, ym:(pay.y * 12 + pay.m), d:pay.d, seq:200 + p, desc:'دریافت: ' + money(pay.amount) + ' تومان',
+      reason:receiptPurposeText(pay) + ' · واریز ' + fmtJDate(pay.y, pay.m, pay.d) + ' به ' + accountName(pay.accountId) + (pay.note ? ' · ' + esc(pay.note) : '') + resTag(u, pay.y, pay.m, pay.d), credit:pay.amount });
+  }
+  items.sort(function(a, b){ return (a.ym - b.ym) || (a.ord - b.ord) || (a.d - b.d) || (a.seq - b.seq); });
+  var run = 0, out = [];
+  for(var r = 0; r < items.length; r++){
+    run += (items[r].debit || 0) - (items[r].credit || 0);
+    items[r].run = run;
+    out.push(items[r]);
+  }
+  return out;
+}
+function ymNum(k){ return parseKey(k).y * 12 + parseKey(k).m; }
+
+/* --- فرم دریافت (جایگزین پرداخت) --- */
+var _rcptPurpose = 'charge';
+function monthOptionsHtml(sel, newestFirst){
+  var ms = monthList().slice();
+  if(newestFirst) ms.reverse();
+  var o = '';
+  for(var i = 0; i < ms.length; i++) o += '<option value="' + ms[i] + '"' + (ms[i] === sel ? ' selected' : '') + '>' + monthLabel(ms[i]) + '</option>';
+  return o;
+}
+
+/* ---------- تقویم انتخاب تاریخ ---------- */
+var _calIdp = null, _calY = 0, _calM = 0, _calD = 1, _calSel = null;
+var CAL_WD = ['ش', 'ی', 'د', 'س', 'چ', 'پ', 'ج'];
+function openCalendar(idp){
+  _calIdp = idp;
+  var t = jToday();
+  _calY = +$('#' + idp + 'Y').value || t.jy;
+  _calM = +$('#' + idp + 'M').value || t.jm;
+  _calD = +$('#' + idp + 'D').value || t.jd;
+  _calSel = { y: +$('#' + idp + 'Y').value, m: +$('#' + idp + 'M').value, d: +$('#' + idp + 'D').value };
+  renderCalendar();
+  $('#calRoot').classList.add('open');
+}
+function closeCalendar(){ $('#calRoot').classList.remove('open'); }
+function calNav(dir){
+  _calM += dir;
+  if(_calM > 12){ _calM = 1; _calY++; }
+  if(_calM < 1){ _calM = 12; _calY--; }
+  renderCalendar();
+}
+function calSetY(y){ _calY = +y; renderCalendar(); }
+function calPick(d){
+  _calD = d;
+  _calSel = { y: _calY, m: _calM, d: d };
+  calApply();
+}
+function calApply(){
+  var d = clamp(_calD, 1, jDaysInMonth(_calY, _calM));
+  $('#' + _calIdp + 'Y').value = _calY;
+  $('#' + _calIdp + 'M').value = _calM;
+  $('#' + _calIdp + 'D').value = d;
+  var lbl = $('#' + _calIdp + 'Lbl');
+  if(lbl) lbl.textContent = jFullDate(_calY, _calM, d);
+  closeCalendar();
+}
+function calToday(){
+  var t = jToday();
+  _calY = t.jy; _calM = t.jm; _calD = t.jd;
+  _calSel = { y: t.jy, m: t.jm, d: t.jd };
+  calApply();
+}
+function renderCalendar(){
+  var t = jToday();
+  var days = jDaysInMonth(_calY, _calM);
+  var g = d2g(j2d(_calY, _calM, 1));
+  var firstWd = (new Date(g.gy, g.gm - 1, g.gd).getDay() + 1) % 7; /* شنبه ستون اول */
+  var ys = '';
+  for(var yy = t.jy + 1; yy >= t.jy - 10; yy--) ys += '<option value="' + yy + '"' + (yy === _calY ? ' selected' : '') + '>' + pd(yy) + '</option>';
+  var cells = '';
+  for(var w = 0; w < firstWd; w++) cells += '<span class="cal-day empty"></span>';
+  for(var d = 1; d <= days; d++){
+    var cls = 'cal-day';
+    if(t.jy === _calY && t.jm === _calM && t.jd === d) cls += ' today';
+    if(_calSel && _calSel.y === _calY && _calSel.m === _calM && _calSel.d === d) cls += ' sel';
+    cells += '<button type="button" class="' + cls + '" onclick="calPick(' + d + ')">' + pd(d) + '</button>';
+  }
+  var wds = '';
+  for(var q = 0; q < 7; q++) wds += '<span class="cal-wd">' + CAL_WD[q] + '</span>';
+  $('#calSheet').innerHTML =
+    '<div class="grip"></div><div class="sheet-head"><h3>انتخاب تاریخ</h3>' +
+    '<button class="iconbtn" style="background:var(--card2);color:var(--muted)" onclick="closeCalendar()">' + ic('x') + '</button></div>' +
+    '<div class="cal-head">' +
+    '<button type="button" class="cal-navbtn" onclick="calNav(-1)">' + ic('chevR') + '</button>' +
+    '<div class="cur">' + JMONTHS[_calM - 1] + '</div>' +
+    '<select class="inp cal-ysel" onchange="calSetY(this.value)">' + ys + '</select>' +
+    '<button type="button" class="cal-navbtn" onclick="calNav(1)">' + ic('chevL') + '</button>' +
+    '</div>' +
+    '<div class="cal-grid">' + wds + cells + '</div>' +
+    '<div class="cal-quick">' +
+    '<button type="button" class="btn sm gray" onclick="calToday()">' + ic('calendar') + ' امروز</button>' +
+    '<button type="button" class="btn sm" onclick="calApply()">' + ic('check') + ' تأیید</button>' +
+    '</div>';
+}
+
+/* فیلد تاریخ: دکمه‌ای که تقویم را باز می‌کند (به‌جای سه کشو) */
+function dateSelectsHtml(idp, y, m, d, label){
+  return '<div class="field"><label>' + (label || 'تاریخ') + '</label>' +
+    '<input type="hidden" id="' + idp + 'Y" value="' + y + '">' +
+    '<input type="hidden" id="' + idp + 'M" value="' + m + '">' +
+    '<input type="hidden" id="' + idp + 'D" value="' + d + '">' +
+    '<button type="button" class="datebtn" onclick="openCalendar(\'' + idp + '\')">' + ic('calendar') +
+    '<span id="' + idp + 'Lbl">' + jFullDate(y, m, d) + '</span></button></div>';
+}
+function readDate(idp){
+  var y = +$('#' + idp + 'Y').value, m = +$('#' + idp + 'M').value, d = +$('#' + idp + 'D').value;
+  d = clamp(d, 1, jDaysInMonth(y, m));
+  return { y:y, m:m, d:d };
+}
+function accountOptionsHtml(sel){
+  var accs = activeAccounts(), o = '';
+  for(var i = 0; i < accs.length; i++){
+    o += '<option value="' + accs[i].id + '"' + (accs[i].id === sel ? ' selected' : '') + '>' + esc(accs[i].name) + (accs[i].bank ? ' (' + esc(accs[i].bank) + ')' : '') + '</option>';
+  }
+  return o;
+}
+
+function receiptModal(unitId, monthKey, payId){
+  var t = jToday();
+  var pay = null;
+  if(payId){
+    for(var i = 0; i < state.payments.length; i++) if(state.payments[i].id === payId) pay = state.payments[i];
+    if(!pay) return;
+  }
+  var selUnit = pay ? pay.unitId : (unitId || '');
+  var purpose = pay ? (pay.purpose || 'charge') : 'charge';
+  var selMonth = pay ? (pay.month || pay.forMonth) : (monthKey || curMonth());
+  var selShare = pay ? (pay.shareId || '') : '';
+  var selReason = pay ? (pay.reasonId || '') : '';
+  var amount = pay ? pay.amount : 0;
+  var remainingInfo = '';
+  if(!pay && unitId){
+    if(purpose === 'charge' && monthKey){
+      var rem = unitDue(monthKey, unitById(unitId)) - paidInMonth(unitId, monthKey);
+      if(rem > 0) amount = rem;
+      remainingInfo = '<div class="tiny muted num" id="rcptRem">مانده شارژ ' + monthLabel(monthKey) + ' این واحد: ' + money(Math.max(0, rem)) + ' تومان</div>';
+    }
+  }
+  var py = pay ? pay.y : t.jy, pm = pay ? pay.m : t.jm, pdd = pay ? pay.d : t.jd;
+  _rcptPurpose = purpose;
+
+  var uopts = '<option value="">— انتخاب واحد —</option>';
+  var us = activeUnits().slice().sort(function(a, b){ return a.no - b.no; });
+  for(var j = 0; j < us.length; j++){
+    uopts += '<option value="' + us[j].id + '"' + (us[j].id === selUnit ? ' selected' : '') + '>' + esc(unitName(us[j])) + '</option>';
+  }
+  var sopts = '<option value="">— انتخاب سهم —</option>';
+  var shs = (state.shares || []).slice().sort(function(a, b){ return a.period < b.period ? 1 : -1; });
+  for(var s = 0; s < shs.length; s++){
+    sopts += '<option value="' + shs[s].id + '"' + (shs[s].id === selShare ? ' selected' : '') + '>' + esc(shs[s].title) + ' — ' + monthLabel(shs[s].period) + '</option>';
+  }
+  var ropts = '<option value="">— انتخاب دلیل —</option>';
+  var rs = activeReasons().slice().sort(function(a, b){ return (b.ts||0) - (a.ts||0); });
+  for(var r = 0; r < rs.length; r++){
+    ropts += '<option value="' + rs[r].id + '"' + (rs[r].id === selReason ? ' selected' : '') + '>' + esc(rs[r].title) + '</option>';
+  }
+
+  var h = modalHead(pay ? 'ویرایش دریافت' : 'ثبت دریافت') +
+    (!pay ? '<div class="card" style="margin-bottom:12px;padding:11px 12px">' +
+    '<div class="t2" style="margin-bottom:7px;display:flex;align-items:center;gap:6px">' + ic('zap') + ' <b>تشخیص خودکار از پیام بانک</b></div>' +
+    '<div class="frow" style="align-items:flex-end">' +
+    '<div class="field" style="margin:0;flex:1"><input class="inp num" id="pSms" placeholder="پیام واریز یا شماره کارت را این‌جا پیست کنید…"></div>' +
+    '<button type="button" class="btn sm" style="margin-bottom:1px" onclick="detectReceiptSms()">' + ic('search') + ' تشخیص</button></div>' +
+    '<div class="tiny muted" id="pSmsInfo" style="margin-top:6px">شماره کارت را با پروفایل واحدها تطبیق می‌دهد؛ مبلغ و تاریخ را هم از پیام برمی‌دارد.</div></div>' : '') +
+    '<div class="field"><label>واحد</label><select class="inp" id="pUnit" onchange="rcptUnitChanged()">' + uopts + '</select></div>' +
+    '<div class="field"><label>این دریافت بابت چیست؟</label><div class="seg" id="pPurposeSeg">' +
+    '<button type="button" class="' + (purpose === 'charge' ? 'sel' : '') + '" data-v="charge" onclick="setRcptPurpose(\'charge\')">شارژ ماهانه</button>' +
+    '<button type="button" class="' + (purpose === 'share' ? 'sel' : '') + '" data-v="share" onclick="setRcptPurpose(\'share\')">آب‌بها / مطالبات</button>' +
+    '<button type="button" class="' + (purpose === 'onAccount' ? 'sel' : '') + '" data-v="onAccount" onclick="setRcptPurpose(\'onAccount\')">بستانکار عمومی</button>' +
+    '<button type="button" class="' + (purpose === 'reason' ? 'sel' : '') + '" data-v="reason" onclick="setRcptPurpose(\'reason\')">دلیل دیگر</button>' +
+    '</div></div>' +
+    '<div class="field" id="pMonthBox"' + (purpose === 'charge' ? '' : ' style="display:none"') + '><label>بابت ماه</label>' +
+    '<select class="inp" id="pMonth" onchange="rcptUnitChanged()">' + monthOptionsHtml(selMonth, false) + '</select>' + remainingInfo + '</div>' +
+    '<div class="field" id="pShareBox"' + (purpose === 'share' ? '' : ' style="display:none"') + '><label>کدام سهم/دوره؟</label>' +
+    '<select class="inp" id="pShare" onchange="rcptUnitChanged()">' + sopts + '</select></div>' +
+    '<div class="field" id="pReasonBox"' + (purpose === 'reason' ? '' : ' style="display:none"') + '><label>دلیل دریافت</label>' +
+    '<div class="frow" style="align-items:flex-end">' +
+    '<select class="inp" id="pReason" style="flex:1">' + ropts + '</select>' +
+    '<button type="button" class="btn sm ghost" style="margin-bottom:1px" onclick="toggleNewReason()">' + ic('plus') + ' جدید</button></div>' +
+    '<div id="pNewReasonBox" style="display:none;margin-top:8px">' +
+    '<input class="inp" id="pNewReason" placeholder="مثلاً: ودیعه پارکینگ، جریمه دیرکرد…" onkeydown="if(event.key===\'Enter\'){saveNewReason();}">' +
+    '<button type="button" class="btn sm block" style="margin-top:7px" onclick="saveNewReason()">' + ic('check') + ' افزودن به دلایل</button></div></div>' +
+    '<div class="field"><label>مبلغ (تومان)</label><input class="inp num amt-in" id="pAmount" inputmode="decimal" data-words="1" value="' + (amount ? group3(String(amount)) : '') + '" placeholder="مثلاً ۵۰۰٬۰۰۰"><div class="inwords" id="pAmountWords"></div></div>' +
+    '<div class="field"><label>واریز به حساب</label><select class="inp" id="pAcc">' + accountOptionsHtml(pay ? pay.accountId : (activeAccounts()[0] ? activeAccounts()[0].id : '')) + '</select></div>' +
+    dateSelectsHtml('p', py, pm, pdd) +
+    '<div class="field"><label>یادداشت (مثلاً کارت به کارت، نقدی، پیام بانک)</label><input class="inp" id="pNote" value="' + esc(pay ? pay.note : '') + '"></div>' +
+    (!pay ? '<button class="btn ghost block" style="margin-bottom:8px" onclick="autoSplitReceipt()">' + ic('swap') + ' پخش خودکار بین بدهی‌های عقب‌افتاده</button>' : '') +
+    (pay && canManage() ? '<button class="btn red block" style="margin-bottom:8px" onclick="deletePayment(\'' + pay.id + '\')">' + ic('trash') + ' حذف دریافت</button>' : '') +
+    '<button class="btn block" onclick="saveReceipt(' + esc(JSON.stringify(pay ? pay.id : null)) + ')">' + ic('check') + ' ذخیره دریافت</button>' +
+    '<div class="tiny muted" style="margin-top:8px">راهنما: اگر مبلغ واریزی چند بدهی را می‌پوشاند، مبلغ کل را وارد و «پخش خودکار» را بزنید؛ برنامه به‌ترتیب از قدیمی‌ترین ماه، شارژها و بعد آب‌بها را تسویه می‌کند.</div>';
+  openModal(h);
+  rcptUnitChanged();
+}
+function setRcptPurpose(v){
+  _rcptPurpose = v;
+  $$('#pPurposeSeg button').forEach(function(b){ b.classList.toggle('sel', b.getAttribute('data-v') === v); });
+  $('#pMonthBox').style.display = v === 'charge' ? 'block' : 'none';
+  $('#pShareBox').style.display = v === 'share' ? 'block' : 'none';
+  $('#pReasonBox').style.display = v === 'reason' ? 'block' : 'none';
+  rcptUnitChanged();
+}
+/* افزودن سریع دلیل سفارشی داخل فرم دریافت */
+function toggleNewReason(){
+  var box = $('#pNewReasonBox');
+  box.style.display = box.style.display === 'none' ? 'block' : 'none';
+  if(box.style.display === 'block') $('#pNewReason').focus();
+}
+function saveNewReason(){
+  var t = $('#pNewReason').value.trim();
+  if(!t){ toast('عنوان دلیل را بنویسید'); return; }
+  var rec = { id: uid(), title: t, ts: Date.now() };
+  state.reasons.push(rec);
+  save();
+  var sel = $('#pReason');
+  var o = document.createElement('option');
+  o.value = rec.id; o.textContent = t; o.selected = true;
+  sel.appendChild(o);
+  $('#pNewReason').value = '';
+  $('#pNewReasonBox').style.display = 'none';
+  toast('دلیل «' + t + '» اضافه شد ✓');
+}
+/* تشخیص خودکار واریز از پیام بانک (کارت → واحد، مبلغ، تاریخ) */
+function detectReceiptSms(){
+  var box = $('#pSms');
+  if(!box) return;
+  var txt = box.value.trim();
+  if(!txt){ toast('پیام بانک یا شماره کارت را پیست کنید'); return; }
+  var info = parseBankMessage(txt);
+  var msgEl = $('#pSmsInfo');
+  if(!info.unit && !info.amount){ toast('چیزی شناسایی نشد'); if(msgEl) msgEl.innerHTML = '<span style="color:var(--danger)">چیزی شناسایی نشد — کارت با پروفایل واحدها تطبیق ندارد.</span>'; return; }
+  if(info.unit){
+    $('#pUnit').value = info.unit.id;
+    rcptUnitChanged();
+  }
+  if(info.amount > 0){
+    var amt = $('#pAmount');
+    amt.value = group3(String(info.amount));
+    amountInputChanged(amt, true);
+  }
+  if(info.date){
+    $('#pY').value = info.date.y; $('#pM').value = info.date.m; $('#pD').value = info.date.d;
+    var lbl = $('#pLbl');
+    if(lbl) lbl.textContent = jFullDate(info.date.y, info.date.m, info.date.d);
+  }
+  if(msgEl){
+    var parts = [];
+    parts.push(info.unit ? 'واحد ' + pd(info.unit.no) + (info.unit.label ? ' — ' + esc(info.unit.label) : '') + ' ✓' : 'واحد شناسایی نشد');
+    if(info.amount > 0) parts.push('مبلغ: <b class="num">' + money(info.amount) + '</b>');
+    if(info.date) parts.push('تاریخ: ' + fmtJDate(info.date.y, info.date.m, info.date.d));
+    msgEl.innerHTML = parts.join(' · ');
+  }
+  toast(info.unit ? ('واحد ' + pd(info.unit.no) + ' شناسایی شد ✓') : 'مبلغ/تاریخ از پیام برداشته شد');
+}
+function rcptUnitChanged(){
+  if(!$('#pUnit')) return;
+  var unitId = $('#pUnit').value;
+  if(!unitId) return;
+  var info = $('#rcptRem');
+  if(_rcptPurpose === 'charge'){
+    var k = $('#pMonth') ? $('#pMonth').value : null;
+    var u = unitById(unitId);
+    if(k && u && info){
+      var rem = unitDue(k, u) - paidInMonth(unitId, k);
+      info.textContent = 'مانده شارژ ' + monthLabel(k) + ' این واحد: ' + money(Math.max(0, rem)) + ' تومان';
+    }
+    var amt = $('#pAmount');
+    if(u && k && amt && amt.value === ''){
+      var rem2 = unitDue(k, u) - paidInMonth(unitId, k);
+      if(rem2 > 0){ amt.value = money(rem2); amountInputChanged(amt, true); }
+    }
+  } else if(_rcptPurpose === 'share'){
+    var sid = $('#pShare') ? $('#pShare').value : '';
+    var sh = null;
+    for(var i = 0; i < (state.shares || []).length; i++) if(state.shares[i].id === sid) sh = state.shares[i];
+    if(sh){
+      var u2 = unitById(unitId);
+      var got = shareReceived(sh.id, unitId);
+      var owe = shareFor(sh, u2) - got;
+      if($('#pAmount') && $('#pAmount').value === '' && owe > 0){
+        $('#pAmount').value = money(owe);
+        amountInputChanged($('#pAmount'), true);
+      }
+    }
+  }
+}
+function saveReceipt(payId){
+  var unitId = $('#pUnit').value;
+  if(!unitId){ toast('واحد را انتخاب کنید'); return; }
+  var amount = parseNum($('#pAmount').value);
+  if(amount <= 0){ toast('مبلغ را وارد کنید'); return; }
+  var purpose = _rcptPurpose;
+  var month = purpose === 'charge' ? $('#pMonth').value : null;
+  var shareId = purpose === 'share' ? $('#pShare').value : null;
+  if(purpose === 'share' && !shareId){ toast('سهم موردنظر را انتخاب کنید'); return; }
+  var reasonId = purpose === 'reason' ? $('#pReason').value : null;
+  if(purpose === 'reason' && !reasonId){ toast('دلیل دریافت را انتخاب یا جدید اضافه کنید'); return; }
+  var dt = readDate('p');
+  var rec = {
+    id: payId || uid(),
+    unitId: unitId,
+    accountId: $('#pAcc').value,
+    amount: amount,
+    purpose: purpose,
+    month: month,
+    forMonth: month,
+    shareId: shareId,
+    reasonId: reasonId,
+    y: dt.y, m: dt.m, d: dt.d,
+    note: $('#pNote').value.trim(),
+    ts: Date.now()
+  };
+  if(payId){
+    for(var i = 0; i < state.payments.length; i++) if(state.payments[i].id === payId) state.payments[i] = rec;
+  } else {
+    state.payments.push(rec);
+  }
+  save(); closeModal();
+  toast('دریافت ثبت شد ✓');
+  renderAll(); if(openUnitId) renderUnitSheet();
+}
+/* پخش خودکار مبلغ بین بدهی‌های عقب‌افتاده — هسته مشترک (برای ورود گروهی هم استفاده می‌شود) */
+function splitIntoPayments(unitId, total, accId, dt, note){
+  var u = unitById(unitId);
+  if(!u || total <= 0) return 0;
+  var ms = monthList();
+  var created = 0, remain = total;
+  /* ۱) شارژ ماه‌ها از قدیمی به جدید */
+  for(var i = 0; i < ms.length && remain > 0; i++){
+    var k = ms[i];
+    var rem = unitDue(k, u) - paidInMonth(u.id, k);
+    if(rem > 0){
+      var take = Math.min(rem, remain);
+      state.payments.push({ id:uid(), unitId:unitId, accountId:accId, amount:take, purpose:'charge', month:k, forMonth:k, shareId:null, reasonId:null, y:dt.y, m:dt.m, d:dt.d, note:(note ? note + ' · ' : '') + 'پخش خودکار', ts:Date.now() });
+      remain -= take; created++;
+    }
+  }
+  /* ۲) سهم‌ها (آب‌بها و...) از دوره‌های قدیمی */
+  var shs = (state.shares || []).slice().sort(function(a, b){ return a.period < b.period ? -1 : 1; });
+  for(var s = 0; s < shs.length && remain > 0; s++){
+    var sh = shs[s];
+    if(sh.period > keyOf(jToday())) continue;
+    var owe = shareFor(sh, u) - shareReceived(sh.id, unitId);
+    if(owe > 0){
+      var take2 = Math.min(owe, remain);
+      state.payments.push({ id:uid(), unitId:unitId, accountId:accId, amount:take2, purpose:'share', month:null, forMonth:null, shareId:sh.id, reasonId:null, y:dt.y, m:dt.m, d:dt.d, note:(note ? note + ' · ' : '') + 'پخش خودکار', ts:Date.now() });
+      remain -= take2; created++;
+    }
+  }
+  /* ۳) باقی به‌عنوان بستانکار عمومی */
+  if(remain > 0){
+    state.payments.push({ id:uid(), unitId:unitId, accountId:accId, amount:remain, purpose:'onAccount', month:null, forMonth:null, shareId:null, reasonId:null, y:dt.y, m:dt.m, d:dt.d, note:(note ? note + ' · ' : '') + 'مازاد به‌عنوان بستانکار', ts:Date.now() });
+    created++;
+  }
+  return created;
+}
+function autoSplitReceipt(){
+  var unitId = $('#pUnit').value;
+  if(!unitId){ toast('واحد را انتخاب کنید'); return; }
+  var total = parseNum($('#pAmount').value);
+  if(total <= 0){ toast('مبلغ کل را وارد کنید'); return; }
+  var accId = $('#pAcc').value;
+  var dt = readDate('p');
+  var note = $('#pNote').value.trim();
+  var created = splitIntoPayments(unitId, total, accId, dt, note);
+  save(); closeModal();
+  toast('مبلغ در ' + pd(created) + ' ردیف پخش شد ✓');
+  renderAll(); if(openUnitId) renderUnitSheet();
+}
+function deletePayment(payId){
+  if(!canManage()) return;
+  if(!confirm('این دریافت حذف شود؟')) return;
+  state.payments = state.payments.filter(function(p){ return p.id !== payId; });
+  markDeleted('payments', payId);
+  save(); closeModal(); toast('دریافت حذف شد');
+  renderAll(); if(openUnitId) renderUnitSheet();
+}
+
+/* ================= ورود گروهی دریافت‌ها (پیست اکسل / CSV بانک) ================= */
+var _biRows = [];
+function bulkImportModal(){
+  if(!canManage()){ toast('فقط مدیر می‌تواند ورود گروهی انجام دهد'); return; }
+  _biRows = [];
+  var h = modalHead('ورود گروهی دریافت‌ها از بانک') +
+    '<div class="card tiny muted" style="margin-bottom:11px;line-height:1.9">' + ic('info') + ' <b>روش کار:</b> در اکسلِ (یا PDF) صورت‌حساب بانک، ردیف‌های واریزی را انتخاب و کپی کنید و همین‌جا پیست کنید — یا فایل CSV بدهید. برنامه مبلغ، تاریخ و شماره کارت هر ردیف را می‌خواند؛ اگر کارت در پروفایل واحدها ثبت باشد، واریز خودکار به همان واحد وصل می‌شود. بعد از بازبینی، همه را یک‌جا ثبت کنید.</div>' +
+    '<div class="field"><label>ردیف‌ها (پیست از اکسل)</label><textarea class="inp" id="biText" rows="6" style="min-height:110px" placeholder="تاریخ&#9;شرح&#9;مبلغ&#10;۱۴۰۵/۰۹/۰۱&#9;واريز به كارت 6219...1234&#9;500,000"></textarea></div>' +
+    '<div class="frow" style="margin-bottom:11px">' +
+    '<label class="btn gray sm" style="flex:1;justify-content:center;cursor:pointer">' + ic('up') + ' انتخاب فایل CSV<input type="file" accept=".csv,.txt" style="display:none" onchange="biFileChosen(this)"></label>' +
+    '<button class="btn sm" style="flex:1" onclick="biParse()">' + ic('search') + ' خواندن ردیف‌ها</button></div>' +
+    '<div id="biList"></div>' +
+    '<div id="biActions"></div>';
+  openModal(h);
+}
+function biFileChosen(inp){
+  var f = inp.files && inp.files[0];
+  if(!f) return;
+  var rd = new FileReader();
+  rd.onload = function(){
+    $('#biText').value = String(rd.result || '');
+    toast('فایل خوانده شد — «خواندن ردیف‌ها» را بزنید');
+  };
+  rd.readAsText(f, 'utf-8');
+}
+/* یک خط CSV با احترام به کوتیشن */
+function biSplitLine(line, sep){
+  var out = [], cur = '', q = false;
+  for(var i = 0; i < line.length; i++){
+    var ch = line.charAt(i);
+    if(q){
+      if(ch === '"'){ if(line.charAt(i+1) === '"'){ cur += '"'; i++; } else q = false; }
+      else cur += ch;
+    } else {
+      if(ch === '"') q = true;
+      else if(ch === sep){ out.push(cur); cur = ''; }
+      else cur += ch;
+    }
+  }
+  out.push(cur);
+  return out;
+}
+function biParse(){
+  var raw = $('#biText').value;
+  if(!raw.trim()){ toast('اول ردیف‌ها را پیست کنید'); return; }
+  var lines = raw.split(/\r?\n/).filter(function(l){ return l.trim(); });
+  _biRows = [];
+  var t = jToday();
+  /* ستون‌های سرستون (اگر کاربر با تیتر پیست کند): مبلغ و ستون‌هایی که باید نادیده گرفته شوند */
+  var amtCol = -1, skipCols = [];
+  for(var hI = 0; hI < Math.min(3, lines.length); hI++){
+    var hc = lines[hI].split(/\t|,|;/).map(function(c){ return toEnDigits(c).trim(); });
+    var hasDigits = hc.join('').replace(/[^\d]/g, '');
+    if(hc.length < 2 || hasDigits) continue;
+    for(var hcI = 0; hcI < hc.length; hcI++){
+      if(/مبلغ|بستانکار|واریز|اعتبار|دریافتی/.test(hc[hcI])) amtCol = hcI;
+      if(/مانده|موجودی|باقی|بدهکار|شماره|کارت|حساب|شرح|تاریخ/.test(hc[hcI]) && hcI !== amtCol) skipCols.push(hcI);
+    }
+    if(amtCol >= 0){ lines.splice(hI, 1); break; }
+  }
+  for(var i = 0; i < lines.length; i++){
+    var line = lines[i].trim();
+    var cols;
+    if(line.indexOf('\t') >= 0) cols = biSplitLine(line, '\t');
+    else if((line.match(/;/g) || []).length >= 1) cols = biSplitLine(line, ';');
+    else if((line.match(/,/g) || []).length >= 1) cols = biSplitLine(line, ',');
+    else cols = [line];
+    cols = cols.map(function(c){ return toEnDigits(c).trim(); });
+    if(!cols.join('').replace(/[^\d]/g, '')) continue; /* خط خالی */
+    /* تاریخ */
+    var date = null, dateIdx = -1;
+    for(var c = 0; c < cols.length; c++){
+      var dm = cols[c].match(/\b(1[34]\d{2})[\/\-.](\d{1,2})(?:[\/\-.](\d{1,2}))?\b/);
+      if(dm){ date = { y:+dm[1], m:+dm[2], d:dm[3] ? +dm[3] : 15 }; dateIdx = c; break; }
+    }
+    /* مبلغ: اگر سرستون مشخص بود از همان ستون، وگرنه بزرگ‌ترین عدد معقول
+       (شماره کارت‌های ۱۲+ رقمی و ستون مانده/موجودی کنار گذاشته می‌شوند) */
+    var amount = 0;
+    var inSkip = function(idx){ return skipCols.indexOf(idx) >= 0; };
+    if(amtCol >= 0 && amtCol < cols.length && amtCol !== dateIdx){
+      amount = parseNum(cols[amtCol].replace(/[^\d]/g, '')) || 0;
+    } else {
+      for(var c2 = 0; c2 < cols.length; c2++){
+        if(c2 === dateIdx || inSkip(c2)) continue;
+        var col = cols[c2]
+          .replace(/\d[\d\-\/][\d\-\/Xx]{7,}\d/g, ' ')   /* کارت ۴تایی با خط تیره */
+          .replace(/\d{12,19}/g, ' ');                    /* کارت پیوسته */
+        var mnums = col.match(/\d{1,3}(?:[,٬]\d{3})+|\d{1,12}/g) || [];
+        for(var q2 = 0; q2 < mnums.length; q2++){
+          var n2 = parseNum(mnums[q2]);
+          if(n2 > amount && n2 < 1e12) amount = n2;
+        }
+      }
+    }
+    /* شرح: بلندترین ستون متنی باقی‌مانده */
+    var desc = '';
+    for(var c3 = 0; c3 < cols.length; c3++){
+      if(c3 === dateIdx) continue;
+      if(cols[c3].length > desc.length) desc = cols[c3];
+    }
+    if(amount <= 0) continue;
+    var m = parseBankMessage(desc + ' ' + cols.join(' '));
+    _biRows.push({ date: date || { y:t.jy, m:t.jm, d:t.jd }, amount: amount, desc: desc || 'واریز بانکی', unitId: m.unit ? m.unit.id : '' });
+  }
+  if(!_biRows.length){ toast('ردیف واریزی شناسایی نشد'); $('#biList').innerHTML = ''; $('#biActions').innerHTML = ''; return; }
+  biRenderReview();
+}
+function biRenderReview(){
+  var matched = 0;
+  var h = '<div class="sec-title"><h2>بازبینی (' + pd(_biRows.length) + ' ردیف)</h2></div>';
+  h += '<div class="card" style="margin-bottom:11px">' +
+    '<div class="frow" style="align-items:flex-end">' +
+    '<div class="field" style="margin:0;flex:1"><label>واریز به حساب</label><select class="inp" id="biAcc">' + accountOptionsHtml(activeAccounts()[0] ? activeAccounts()[0].id : '') + '</select></div></div>' +
+    '<label class="checkitem" style="margin-top:8px"><input type="checkbox" id="biSplit" checked><span>هر واریز «پخش خودکار» شود (اول شارژهای عقب‌افتاده، بعد آب‌بها، مازاد بستانکار)</span></label>' +
+    '</div>';
+  h += '<div style="overflow-x:auto;max-height:46vh"><div class="rowlist" style="border:0">';
+  for(var i = 0; i < _biRows.length; i++){
+    var r = _biRows[i];
+    var uopts = '<option value="">— بدون واحد (ثبت نشود) —</option>';
+    var us = activeUnits().slice().sort(function(a, b){ return a.no - b.no; });
+    for(var j = 0; j < us.length; j++){
+      uopts += '<option value="' + us[j].id + '"' + (us[j].id === r.unitId ? ' selected' : '') + '>' + esc(unitName(us[j])) + '</option>';
+    }
+    if(r.unitId) matched++;
+    h += '<div class="rowitem" style="cursor:default;flex-wrap:wrap">' +
+      '<div class="grow" style="min-width:150px"><div class="t2 tiny">' + fmtJDate(r.date.y, r.date.m, r.date.d) + ' · ' + esc(r.desc.slice(0, 50)) + '</div></div>' +
+      '<input class="inp sm num amt-in" style="width:120px" inputmode="decimal" value="' + group3(String(r.amount)) + '" onchange="biSetAmount(' + i + ',this)">' +
+      '<select class="inp sm" style="width:auto;min-width:140px" onchange="biSetUnit(' + i + ',this.value)">' + uopts + '</select>' +
+      '</div>';
+  }
+  h += '</div></div>';
+  $('#biList').innerHTML = h;
+  $('#biActions').innerHTML = '<button class="btn block" onclick="biSaveAll()">' + ic('check') + ' ثبت همه (' + pd(matched) + ' واریز متصل به واحد از ' + pd(_biRows.length) + ')</button>';
+}
+function biSetUnit(idx, v){
+  if(_biRows[idx]) _biRows[idx].unitId = v;
+  var matched = 0;
+  for(var i = 0; i < _biRows.length; i++) if(_biRows[i].unitId) matched++;
+  var btn = $('#biActions') ? $('#biActions').querySelector('button') : null;
+  if(btn) btn.textContent = 'ثبت همه (' + pd(matched) + ' واریز متصل به واحد از ' + pd(_biRows.length) + ')';
+}
+function biSetAmount(idx, inp){
+  if(!_biRows[idx]) return;
+  var n = parseNum(inp.value);
+  _biRows[idx].amount = n > 0 ? n : 0;
+  inp.value = n > 0 ? group3(String(n)) : '';
+}
+function biSaveAll(){
+  if(!_biRows.length){ toast('اول ردیف‌ها را بخوانید'); return; }
+  var accId = $('#biAcc') ? $('#biAcc').value : (activeAccounts()[0] ? activeAccounts()[0].id : '');
+  var doSplit = $('#biSplit') ? $('#biSplit').checked : true;
+  var created = 0, skipped = 0;
+  for(var i = 0; i < _biRows.length; i++){
+    var r = _biRows[i];
+    if(!r.unitId || !(r.amount > 0)){ skipped++; continue; }
+    if(doSplit){
+      created += splitIntoPayments(r.unitId, r.amount, accId, r.date, 'ورود گروهی');
+    } else {
+      state.payments.push({ id:uid(), unitId:r.unitId, accountId:accId, amount:r.amount, purpose:'onAccount', month:null, forMonth:null, shareId:null, reasonId:null, y:r.date.y, m:r.date.m, d:r.date.d, note:'ورود گروهی · ' + r.desc.slice(0, 40), ts:Date.now() });
+      created++;
+    }
+  }
+  save(); closeModal();
+  toast(pd(created) + ' دریافت ثبت شد' + (skipped ? ' · ' + pd(skipped) + ' ردیف بدون واحد رد شد' : '') + ' ✓');
+  renderAll();
+  if(created > 0) showTab('dashboard');
+}
+function closeUnitOnDemand(){ /* اگر پرونده واحد باز است، باز نگه می‌داریم؛ فقط رفرش */ }
+
+/* سلول کوچک پروفایل */
+function pcellHtml(label, val){
+  return '<div class="pcell"><span class="pl">' + label + '</span><span class="pv">' + val + '</span></div>';
+}
+/* نمایش کوتاه کارت‌های ثبت‌شده: …۱۲۳۴ ، …۵۶۷۸ */
+function cardsShort(u){
+  var cs = unitCardNumbers(u);
+  if(!cs.length) return '—';
+  return cs.map(function(c){ return '…' + pd(c.slice(-4)); }).join('، ');
+}
+
+/* ---------- تغییر ساکن (پایان دوره قبلی + ساکن جدید) ---------- */
+var _crUnit = null;
+function changeResidentModal(unitId){
+  if(!canManage()){ toast('فقط مدیر می‌تواند ساکن را تغییر دهد'); return; }
+  var u = unitById(unitId);
+  if(!u) return;
+  _crUnit = unitId;
+  var t = jToday();
+  var wasTenant = u.tenancy === 'tenant';
+  var curName = wasTenant ? (u.tenantName || '') : (u.label || '');
+  var endDef = (wasTenant && u.tenEnd) ? u.tenEnd : { y: t.jy, m: t.jm, d: t.jd };
+  var h = modalHead('تغییر ساکن — ' + esc(unitName(u))) +
+    '<div class="card small muted" style="margin-bottom:12px">با ثبت تغییر، دوره سکونت قبلی بسته و در «سابقه ساکنین» نگه‌داری می‌شود. بدهی و تراز واحد چسبیده به واحد است و تغییری نمی‌کند؛ فقط گزارش‌ها نشان می‌دهند هر ردیف در دوره کدام ساکن بوده.</div>' +
+    '<div class="field"><label>نام ساکن قبلی</label><input class="inp" id="crOldName" value="' + esc(curName) + '" placeholder="نام ساکن فعلی"></div>' +
+    dateSelectsHtml('ce', endDef.y, endDef.m, endDef.d, 'تاریخ پایان سکونت قبلی') +
+    '<div class="field"><label>نام ساکن جدید</label><input class="inp" id="crNewName" placeholder="نام ساکن یا مالک جدید"></div>' +
+    '<div class="field"><label>وضعیت ساکن جدید</label><div class="seg" id="crTenSeg">' +
+    '<button type="button" class="sel" data-v="owner" onclick="crSetTenancy(false)">مالک ساکن</button>' +
+    '<button type="button" data-v="tenant" onclick="crSetTenancy(true)">مستأجر</button></div></div>' +
+    '<div id="crTenBox" style="display:none">' +
+    dateSelectsHtml('cs', t.jy, t.jm, t.jd, 'تاریخ شروع سکونت جدید') + '</div>' +
+    '<button class="btn block" onclick="saveResidentChange()">' + ic('check') + ' ثبت تغییر ساکن</button>';
+  openModal(h);
+  window._crTenancy = false;
+}
+function crSetTenancy(isTenant){
+  window._crTenancy = isTenant;
+  $$('#crTenSeg button').forEach(function(b){
+    b.classList.toggle('sel', (b.getAttribute('data-v') === 'tenant') === isTenant);
+  });
+  $('#crTenBox').style.display = isTenant ? 'block' : 'none';
+}
+function saveResidentChange(){
+  var u = unitById(_crUnit);
+  if(!u) return;
+  var oldName = $('#crOldName').value.trim();
+  var newName = $('#crNewName').value.trim();
+  if(!newName){ toast('نام ساکن جدید را بنویسید'); return; }
+  var endDt = readDate('ce');
+  /* بستن دوره قبلی و نگه‌داری در سابقه */
+  if(!u.pastTenancies) u.pastTenancies = [];
+  if(oldName){
+    u.pastTenancies.push({
+      name: oldName,
+      tenancy: u.tenancy || 'owner',
+      tenStart: u.tenStart || null,
+      tenEnd: endDt,
+      ts: Date.now()
+    });
+  }
+  /* ساکن جدید */
+  u.tenancy = window._crTenancy ? 'tenant' : 'owner';
+  if(u.tenancy === 'tenant'){
+    u.tenantName = newName;
+    u.tenStart = readDate('cs');
+    u.tenEnd = null;
+  } else {
+    u.tenantName = null;
+    u.tenStart = null;
+    u.tenEnd = null;
+  }
+  if(!u.label || u.tenancy === 'owner') u.label = newName;
+  u.ts = Date.now(); /* برای merge همگام‌سازی */
+  save(); closeModal();
+  toast('ساکن جدید ثبت شد ✓');
+  renderAll(); if(openUnitId) renderUnitSheet();
+}
+
+/* ---------- تغییر مالک (فروش واحد و تفکیک دوره‌های مالکیت) ---------- */
+var _coUnit = null;
+function changeOwnerModal(unitId){
+  if(!canManage()){ toast('فقط مدیر می‌تواند مالک را تغییر دهد'); return; }
+  var u = unitById(unitId);
+  if(!u) return;
+  _coUnit = unitId;
+  var t = jToday();
+  var oldName = u.ownerName || u.label || '';
+  var h = modalHead('تغییر مالک — ' + esc(unitName(u))) +
+    '<div class="card small muted" style="margin-bottom:12px">وقتی واحدی فروش می‌رود، با «تغییر مالک» دوره مالکیت قبلی بسته و در سابقه نگه‌داری می‌شود. بعد از آن در صورتحساب و گزارش‌ها مشخص است شارژ و آب‌بهای هر ماه بر عهده مالکِ کدام دوره بوده است.</div>' +
+    '<div class="field"><label>نام مالک قبلی</label><input class="inp" id="coOldName" value="' + esc(oldName) + '" placeholder="نام مالک فعلی"></div>' +
+    dateSelectsHtml('co', t.jy, t.jm, t.jd, 'تاریخ فروش / پایان مالکیت قبلی') +
+    '<div class="field"><label>نام مالک جدید</label><input class="inp" id="coNewName" placeholder="نام مالک جدید"></div>' +
+    '<div class="field"><label>وضعیت پس از فروش</label><div class="seg" id="coModeSeg">' +
+    '<button type="button" class="sel" data-v="occ" onclick="coSetMode(false)">مالک جدید خودش ساکن می‌شود</button>' +
+    '<button type="button" data-v="rent" onclick="coSetMode(true)">اجاره می‌دهد (مستأجر فعلی می‌ماند)</button></div></div>' +
+    '<div id="coRentBox" style="display:none">' +
+    '<div class="card tiny muted" style="margin-bottom:10px">مستأجر فعلی سر جایش می‌ماند. اگر مستأجر عوض می‌شود، بعد از این مرحله از دکمه «تغییر ساکن» استفاده کنید.</div></div>' +
+    '<button class="btn block" onclick="saveOwnerChange()">' + ic('check') + ' ثبت مالک جدید</button>';
+  openModal(h);
+  window._coRent = false;
+}
+function coSetMode(rent){
+  window._coRent = rent;
+  $$('#coModeSeg button').forEach(function(b){
+    b.classList.toggle('sel', (b.getAttribute('data-v') === 'rent') === rent);
+  });
+  $('#coRentBox').style.display = rent ? 'block' : 'none';
+}
+function saveOwnerChange(){
+  var u = unitById(_coUnit);
+  if(!u) return;
+  var oldName = $('#coOldName').value.trim();
+  var newName = $('#coNewName').value.trim();
+  if(!newName){ toast('نام مالک جدید را بنویسید'); return; }
+  var saleDt = readDate('co');
+  /* بستن دوره مالکیت قبلی */
+  if(!u.pastOwners) u.pastOwners = [];
+  if(oldName){
+    u.pastOwners.push({
+      name: oldName,
+      ownStart: u.ownerStart || null,
+      ownEnd: saleDt,
+      ts: Date.now()
+    });
+  }
+  /* مالک جدید از روز فروش */
+  u.ownerName = newName;
+  u.ownerStart = saleDt;
+  if(window._coRent){
+    /* مستأجر فعلی می‌ماند؛ فقط اگر هنوز سابقه مالکیت ثبت نشده، نام مالک قبلی از برچسب جدا شود */
+  } else {
+    /* مالک‌ساکن: دوره مستأجر (اگر هست) بسته می‌شود */
+    if(u.tenancy === 'tenant' && (u.tenantName || u.tenStart)){
+      if(!u.pastTenancies) u.pastTenancies = [];
+      u.pastTenancies.push({
+        name: u.tenantName || u.label || '—',
+        tenancy: 'tenant',
+        tenStart: u.tenStart || null,
+        tenEnd: saleDt,
+        ts: Date.now()
+      });
+    }
+    u.tenancy = 'owner';
+    u.tenantName = null;
+    u.tenStart = null;
+    u.tenEnd = null;
+    u.label = newName;
+  }
+  u.ts = Date.now(); /* برای merge همگام‌سازی */
+  save(); closeModal();
+  toast('مالک جدید ثبت شد ✓');
+  renderAll(); if(openUnitId) renderUnitSheet();
+}

@@ -1,0 +1,426 @@
+
+/* ================= صفحه بیشتر (گزارش، پشتیبان، همگام، تنظیمات) ================= */
+function renderMore(){
+  var h = '';
+
+  /* ---- راهنمای گرافیکی ---- */
+  h += '<div class="card"><h3>' + ic('info') + ' راهنمای برنامه</h3>' +
+    '<div class="tiny muted" style="margin-bottom:10px">همه امکانات، قدم‌به‌قدم و با مثال — «چطور آب‌بها را وصول کنم؟»، «واریز یک‌جای چندماهه»، همگام‌سازی و…</div>' +
+    '<button class="btn block ghost" onclick="window.open(\'guide.html\',\'_blank\')">' + ic('receipt') + ' باز کردن راهنمای گرافیکی</button></div>';
+
+  /* ---- گزارش سالانه ---- */
+  var t = jToday();
+  if(!_ui.reportYear) _ui.reportYear = Math.min(parseKey(monthList()[0]).y, t.jy);
+  var ys = '';
+  var minY = parseKey(monthList()[0]).y;
+  for(var yy = t.jy + 1; yy >= minY; yy--) ys += '<option value="' + yy + '"' + (yy === _ui.reportYear ? ' selected' : '') + '>' + pd(yy) + '</option>';
+
+  h += '<div class="card"><h3>' + ic('chart') + ' گزارش سالانه</h3>' +
+    '<div class="field"><label>سال</label><select class="inp" onchange="_ui.reportYear=+this.value;renderMore()">' + ys + '</select></div>' +
+    '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>ماه</th><th class="lft">دریافتی</th><th class="lft">هزینه</th><th class="lft">خالص</th></tr></thead><tbody>';
+  var ms = monthList(), totIn = 0, totOut = 0, anyM = false, maxVal = 1;
+  var monthly = [];
+  for(var i = 0; i < ms.length; i++){
+    var p = parseKey(ms[i]);
+    if(p.y !== _ui.reportYear) continue;
+    var inc = monthIncome(ms[i]), exp = monthExpense(ms[i]);
+    totIn += inc; totOut += exp; anyM = true;
+    maxVal = Math.max(maxVal, inc, exp);
+    monthly.push({ k:ms[i], inc:inc, exp:exp });
+  }
+  if(!anyM) h += '<tr><td colspan="4" class="muted" style="text-align:center">در این سال داده‌ای نیست</td></tr>';
+  for(var r = 0; r < monthly.length; r++){
+    var mm = monthly[r];
+    var net = mm.inc - mm.exp;
+    h += '<tr><td>' + monthLabel(mm.k) + '<div class="bar-wrap">' +
+      '<span class="bar-in" style="width:' + Math.round(mm.inc/maxVal*100) + '%"></span>' +
+      '<span class="bar-out" style="width:' + Math.round(mm.exp/maxVal*100) + '%"></span></div></td>' +
+      '<td class="lft num pos">' + (mm.inc ? money(mm.inc) : '—') + '</td>' +
+      '<td class="lft num neg">' + (mm.exp ? money(mm.exp) : '—') + '</td>' +
+      '<td class="lft num ' + (net >= 0 ? 'pos' : 'neg') + '">' + money(net) + '</td></tr>';
+  }
+  h += '</tbody><tfoot><tr><td>جمع سال</td><td class="lft num pos">' + money(totIn) + '</td><td class="lft num neg">' + money(totOut) + '</td><td class="lft num">' + money(totIn - totOut) + '</td></tr></tfoot></table></div></div>';
+
+  /* ---- صورتحساب واحد ---- */
+  var uopts = '<option value="">— انتخاب واحد —</option>';
+  var us = state.units.slice().sort(function(a, b){ return a.no - b.no; });
+  for(var j = 0; j < us.length; j++) uopts += '<option value="' + us[j].id + '"' + (us[j].id === _ui.stmtUnit ? ' selected' : '') + '>' + esc(unitName(us[j])) + (us[j].active === false ? ' (غیرفعال)' : '') + '</option>';
+  h += '<div class="card"><h3>' + ic('receipt') + ' صورتحساب واحد</h3>' +
+    '<div class="field"><select class="inp" onchange="_ui.stmtUnit=this.value;renderMore()">' + uopts + '</select></div>' +
+    (_ui.stmtUnit ? '<button class="btn block ghost" onclick="printUnit(' + esc(JSON.stringify(_ui.stmtUnit)) + ')">' + ic('printer') + ' چاپ / ذخیره PDF</button>' : '') +
+    '</div>';
+
+  /* ---- خروجی اکسل ---- */
+  h += '<div class="card"><h3>' + ic('save') + ' خروجی اکسل (CSV)</h3>' +
+    '<div style="display:flex;flex-direction:column;gap:8px">' +
+    '<button class="btn gray" onclick="exportDebtsCSV()">' + ic('down') + ' بدهی واحدها</button>' +
+    '<button class="btn gray" onclick="exportReceiptsCSV()">' + ic('down') + ' فهرست دریافت‌ها</button>' +
+    '<button class="btn gray" onclick="exportExpensesCSV()">' + ic('down') + ' فهرست هزینه‌ها</button>' +
+    '<button class="btn gray" onclick="exportAccountsCSV()">' + ic('down') + ' موجودی حساب‌ها</button>' +
+    '<button class="btn gray" onclick="exportYearlyCSV()">' + ic('down') + ' گزارش ماهانه سال</button>' +
+    '<button class="btn gray" onclick="exportOwnersCSV()">' + ic('down') + ' سابقه مالکین و ساکنین</button>' +
+    '</div>' +
+    '<div class="tiny muted" style="margin-top:8px">فایل‌ها با کدگذاری UTF-8 ذخیره می‌شوند و مستقیم در اکسل باز می‌شوند.</div></div>';
+
+  /* ---- پشتیبان‌گیری ---- */
+  var lb = 'هرگز';
+  if(device.lastBackup){
+    var jb = toJ(new Date(device.lastBackup));
+    lb = fmtJDate(jb.jy, jb.jm, jb.jd);
+  }
+  h += '<div class="card"><h3>' + ic('save') + ' پشتیبان‌گیری</h3>' +
+    '<div class="small muted" style="margin-bottom:10px">آخرین پشتیبان این گوشی: <b>' + lb + '</b></div>' +
+    '<div style="display:flex;flex-direction:column;gap:8px">' +
+    '<button class="btn" onclick="backupNow()">' + ic('down') + ' دانلود فایل پشتیبان</button>' +
+    '<button class="btn gray" onclick="mergeFromFile()">' + ic('up') + ' ادغام با فایل پشتیبان (روش دو نفره بدون سرور)</button>' +
+    (canManage() ? '<button class="btn gray" onclick="restoreBackup()">' + ic('up') + ' بازیابی کامل از فایل (جایگزینی)</button>' : '') +
+    '</div>' +
+    '<div class="tiny muted" style="margin-top:8px">برای اشتراک بدون اینترنت: هر نفر پشتیبان بگیرد و برای دیگری بفرستد؛ طرف مقابل «ادغام» را بزند. هیچ داده‌ای از بین نمی‌رود.</div></div>';
+
+  /* ---- همگام‌سازی دو نفره ---- */
+  h += buildSyncCard();
+
+  /* ---- تنظیمات ---- */
+  h += buildSettingsCard();
+
+  /* ---- ناحیه خطر ---- */
+  if(canManage()){
+    h += '<div class="card"><h3>' + ic('alert') + ' ناحیه خطر</h3>' +
+      '<button class="btn red block" onclick="resetAll()">' + ic('trash') + ' پاک کردن همه داده‌ها (این گوشی)</button></div>';
+  }
+
+  h += '<div class="card tiny muted" style="text-align:center">صندوق ساختمان · نسخه ۲٫۰<br>مدیریت مالی بلوک — با همگام‌سازی دو نفره و حساب‌های بانکی</div>';
+
+  $('#tab-more').innerHTML = h;
+  initAmounts();
+}
+
+/* --- کارت گزارش سالانه بخش صورتحساب واحد --- */
+function stmtHtml(unitId){
+  var u = unitById(unitId);
+  if(!u) return '';
+  var led = unitLedger(u);
+  var rows = '';
+  for(var i = 0; i < led.length; i++){
+    var r = led[i];
+    rows += '<tr><td>' + r.desc + '<br><span style="font-size:10px;color:#666">' + r.reason + '</span></td>' +
+      '<td>' + (r.debit ? money(r.debit) : '—') + '</td>' +
+      '<td>' + (r.credit ? money(r.credit) : '—') + '</td>' +
+      '<td>' + money(r.run) + '</td></tr>';
+  }
+  if(!rows) rows = '<tr><td colspan="4" style="text-align:center">موردی ثبت نشده</td></tr>';
+  return '<table><thead><tr><th>شرح</th><th>بدهکار</th><th>بستانکار</th><th>مانده</th></tr></thead><tbody>' + rows + '</tbody>' +
+    '<tfoot><tr><td>تراز نهایی</td><td colspan="2"></td><td>' + money(unitBalance(u)) + '</td></tr></tfoot></table>';
+}
+function printUnit(unitId){
+  var u = unitById(unitId);
+  if(!u) return;
+  var bal = unitBalance(u);
+  $('#printArea').innerHTML =
+    '<h1>' + esc(state.settings.buildingName) + '</h1>' +
+    '<h2>صورتحساب ' + esc(unitName(u)) + (u.label ? ' — ' + esc(u.label) : '') + '</h2>' +
+    '<p>تاریخ چاپ: ' + todayStr() + ' | تراز نهایی: <b>' + money(bal) + ' تومان</b> (' + (bal > 0 ? 'بدهکار' : bal < 0 ? 'بستانکار' : 'تسویه') + ')</p>' +
+    stmtHtml(unitId) +
+    '<p class="tiny">امضای مدیریت: ............</p>';
+  document.body.classList.add('print-mode');
+  var done = function(){ document.body.classList.remove('print-mode'); window.removeEventListener('afterprint', done); };
+  window.addEventListener('afterprint', done);
+  setTimeout(function(){ window.print(); }, 60);
+}
+
+/* --- CSV --- */
+function csvCell(v){
+  v = String(v == null ? '' : v);
+  if(/["\n,؛;]/.test(v)) v = '"' + v.replace(/"/g, '""') + '"';
+  return v;
+}
+function downloadFile(name, content, mime){
+  var blob = new Blob(['\ufeff' + content], { type: mime || 'text/csv;charset=utf-8' });
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 400);
+}
+function exportDebtsCSV(){
+  var rows = [['شماره واحد','نام ساکن','مالک','متراژ','نفرات','کارت بانکی','مانده‌حساب (تومان)','وضعیت']];
+  var us = state.units.slice().sort(function(a, b){ return a.no - b.no; });
+  for(var i = 0; i < us.length; i++){
+    var u = us[i], b = unitBalance(u);
+    if(u.active === false) continue;
+    rows.push([u.no, u.label, currentOwnerName(u), u.area, u.persons || 1, u.cards || '', b, b > 0 ? 'بدهکار' : b < 0 ? 'بستانکار' : 'تسویه']);
+  }
+  downloadFile('bedehi-vahedha.csv', rows.map(function(r){ return r.map(csvCell).join(','); }).join('\n'));
+}
+function receiptPurposeCsv(pay){
+  if(pay.purpose === 'share'){
+    var sh = null;
+    for(var i = 0; i < (state.shares||[]).length; i++) if(state.shares[i].id === pay.shareId) sh = state.shares[i];
+    return sh ? (sh.title + ' ' + monthLabel(sh.period)) : 'سهم مطالبات';
+  }
+  if(pay.purpose === 'reason'){
+    var rs = reasonById(pay.reasonId);
+    return rs ? rs.title : 'دلیل سفارشی';
+  }
+  if(pay.purpose === 'onAccount') return 'بستانکار عمومی';
+  return 'شارژ ' + monthLabel(pay.month || pay.forMonth);
+}
+function exportReceiptsCSV(){
+  var rows = [['تاریخ','شماره واحد','نام ساکن','ساکنِ زمان دریافت','مالکِ زمان دریافت','مبلغ (تومان)','بابت','حساب','یادداشت']];
+  var ps = state.payments.slice().sort(function(a, b){ return (b.ts||0)-(a.ts||0); });
+  for(var i = 0; i < ps.length; i++){
+    var p = ps[i], u = unitById(p.unitId);
+    var res = u ? residentAt(u, p.y, p.m, p.d) : null;
+    var own = u ? ownerAt(u, p.y, p.m, p.d) : null;
+    rows.push([fmtJDate(p.y, p.m, p.d), u ? u.no : '', u ? u.label : '', res || '', own || '', p.amount, receiptPurposeCsv(p), accountName(p.accountId), p.note]);
+  }
+  downloadFile('daryaft-ha.csv', rows.map(function(r){ return r.map(csvCell).join(','); }).join('\n'));
+}
+/* سابقه مالکین و مستأجرین هر واحد (برای تفکیک دوره‌ها پس از خرید و فروش) */
+function exportOwnersCSV(){
+  var rows = [['شماره واحد','نام','نقش','از','تا']];
+  var us = state.units.slice().sort(function(a, b){ return a.no - b.no; });
+  function dstr(dt){ return dt ? fmtJDate(dt.y, dt.m, dt.d || 1) : '—'; }
+  for(var i = 0; i < us.length; i++){
+    var u = us[i];
+    var owns = (u.pastOwners || []).slice();
+    for(var a = 0; a < owns.length; a++){
+      rows.push([u.no, owns[a].name, 'مالک', dstr(owns[a].ownStart), dstr(owns[a].ownEnd)]);
+    }
+    var curOwn = u.ownerName || u.label;
+    if(curOwn) rows.push([u.no, curOwn, 'مالک', dstr(u.ownerStart), 'تا کنون']);
+    var tens = (u.pastTenancies || []).slice();
+    for(var b = 0; b < tens.length; b++){
+      rows.push([u.no, tens[b].name, 'مستأجر', dstr(tens[b].tenStart), dstr(tens[b].tenEnd)]);
+    }
+    if(u.tenancy === 'tenant' && (u.tenantName || u.tenStart)){
+      rows.push([u.no, u.tenantName || '—', 'مستأجر', dstr(u.tenStart), u.tenEnd ? dstr(u.tenEnd) : 'تا کنون']);
+    }
+  }
+  downloadFile('sabeghe-malekin-sakenin.csv', rows.map(function(r){ return r.map(csvCell).join(','); }).join('\n'));
+}
+function exportExpensesCSV(){
+  var rows = [['تاریخ','عنوان','دسته','مبلغ (تومان)','از حساب','نحوه تقسیم','یادداشت']];
+  var es = state.expenses.slice().sort(function(a, b){ return (b.ts||0)-(a.ts||0); });
+  for(var i = 0; i < es.length; i++){
+    var e = es[i];
+    rows.push([fmtJDate(e.y, e.m, e.d), e.title, catById(e.cat).name, e.amount, accountName(e.accountId), splitLabel(e), e.note]);
+  }
+  downloadFile('hazine-ha.csv', rows.map(function(r){ return r.map(csvCell).join(','); }).join('\n'));
+}
+function exportAccountsCSV(){
+  var rows = [['نام حساب','نوع','بانک','موجودی اولیه','موجودی فعلی (تومان)']];
+  var accs = state.accounts.slice();
+  for(var i = 0; i < accs.length; i++){
+    var a = accs[i];
+    rows.push([a.name, a.kind === 'bank' ? 'بانکی' : 'نقدی', a.bank, a.opening, accountBalance(a)]);
+  }
+  downloadFile('mojodi-hesabha.csv', rows.map(function(r){ return r.map(csvCell).join(','); }).join('\n'));
+}
+function exportYearlyCSV(){
+  var rows = [['ماه','دریافتی (تومان)','هزینه (تومان)','خالص (تومان)']];
+  var ms = monthList();
+  for(var i = 0; i < ms.length; i++){
+    var inc = monthIncome(ms[i]), exp = monthExpense(ms[i]);
+    rows.push([monthLabel(ms[i]), inc, exp, inc - exp]);
+  }
+  downloadFile('gozaresh-mahane.csv', rows.map(function(r){ return r.map(csvCell).join(','); }).join('\n'));
+}
+
+/* --- پشتیبان‌گیری --- */
+function backupNow(){
+  downloadFile('backup-sandoogh-' + keyOf(jToday()) + '.json', JSON.stringify(state, null, 1), 'application/json');
+  device.lastBackup = Date.now();
+  saveDevice();
+  toast('فایل پشتیبان دانلود شد ✓');
+  renderCurrent();
+}
+function mergeFromFile(){
+  var inp = document.createElement('input');
+  inp.type = 'file';
+  inp.accept = '.json,application/json';
+  inp.onchange = function(){
+    var f = inp.files && inp.files[0];
+    if(!f) return;
+    var r = new FileReader();
+    r.onload = function(){
+      try{
+        var data = JSON.parse(r.result);
+        if(!data || !data.units || !data.settings) throw new Error('bad');
+        /* ارتقای داده فایل در صورت لزوم */
+        var backup = state;
+        state = data;
+        migrateState();
+        var foreign = state;
+        state = backup;
+        var merged = mergeStates(state, foreign);
+        state = merged;
+        save();
+        ensureAllMonths();
+        renderAll();
+        toast('ادغام با موفقیت انجام شد ✓');
+      }catch(e){ toast('خطا: فایل پشتیبان معتبر نیست'); }
+    };
+    r.readAsText(f);
+  };
+  inp.click();
+}
+function restoreBackup(){
+  if(!canManage()) return;
+  var inp = document.createElement('input');
+  inp.type = 'file';
+  inp.accept = '.json,application/json';
+  inp.onchange = function(){
+    var f = inp.files && inp.files[0];
+    if(!f) return;
+    var r = new FileReader();
+    r.onload = function(){
+      try{
+        var data = JSON.parse(r.result);
+        if(!data || !data.units || !data.settings) throw new Error('ساختار فایل معتبر نیست');
+        if(!confirm('با بازیابی این فایل، همه داده‌های فعلی جایگزین می‌شوند. مطمئن هستید؟')) return;
+        state = data;
+        migrateState();
+        save();
+        applyTheme(); renderHeader(); ensureAllMonths(); renderAll();
+        toast('بازیابی با موفقیت انجام شد ✓');
+      }catch(e){ toast('خطا: فایل پشتیبان معتبر نیست'); }
+    };
+    r.readAsText(f);
+  };
+  inp.click();
+}
+
+/* --- تنظیمات --- */
+function buildSettingsCard(){
+  var s = state.settings;
+  var sm = parseKey(s.startMonth);
+  var t = jToday();
+  var yopts = '';
+  for(var yy = t.jy; yy >= t.jy - 8; yy--) yopts += '<option value="' + yy + '"' + (yy === sm.y ? ' selected' : '') + '>' + pd(yy) + '</option>';
+  var mopts = '';
+  for(var mm = 1; mm <= 12; mm++) mopts += '<option value="' + mm + '"' + (mm === sm.m ? ' selected' : '') + '>' + JMONTHS[mm-1] + '</option>';
+  var ro = !canManage();
+
+  var h = '<div class="card"><h3>' + ic('building') + ' تنظیمات ساختمان</h3>' +
+    '<div class="field"><label>نام ساختمان</label><input class="inp" id="sName" value="' + esc(s.buildingName) + '"' + (ro ? ' disabled' : '') + '></div>' +
+    '<div class="frow">' +
+    '<div class="field"><label>شارژ پایه ماهانه (تومان)</label><input class="inp num amt-in" id="sCharge" inputmode="decimal" data-words="1" value="' + (s.defaultCharge ? group3(String(s.defaultCharge)) : '') + '"' + (ro ? ' disabled' : '') + '><div class="inwords" id="sChargeWords"></div></div>' +
+    '<div class="field"><label>ماه شروع محاسبات</label>' +
+    '<div class="frow"><select class="inp" id="sStartM"' + (ro ? ' disabled' : '') + '>' + mopts + '</select><select class="inp" id="sStartY"' + (ro ? ' disabled' : '') + '>' + yopts + '</select></div></div></div>' +
+    (ro ? '<div class="tiny muted">ویرایش تنظیمات فقط توسط مدیر</div>' :
+    '<button class="btn block" onclick="saveSettings()">' + ic('check') + ' ذخیره تنظیمات</button>') +
+    '</div>';
+
+  /* شارژ ماهانه همه واحدها در یک جدول */
+  if(canManage()){
+    var us = state.units.slice().filter(function(u){ return u.active !== false; }).sort(function(a, b){ return a.no - b.no; });
+    var rows = '';
+    for(var i = 0; i < us.length; i++){
+      var u = us[i];
+      rows += '<tr><td class="num muted">' + pd(u.no) + '</td>' +
+        '<td class="small">' + esc(u.label || ('واحد ' + pd(u.no))) + '</td>' +
+        '<td class="lft"><input class="inp sm num amt-in" style="width:130px;text-align:left" id="chg' + u.id + '" inputmode="decimal" value="' + (u.chargeOverride != null ? group3(String(u.chargeOverride)) : '') + '" placeholder="پیش‌فرض"></td>' +
+        '<td class="tiny muted num" style="white-space:nowrap">' + (u.chargeOverride != null ? 'اختصاصی' : money(s.defaultCharge)) + '</td></tr>';
+    }
+    h += '<div class="card"><h3>' + ic('coin') + ' شارژ ماهانه واحدها</h3>' +
+      '<div class="tiny muted" style="margin-bottom:8px">مبلغ هر واحد را جدا از پیش‌فرض تعیین کنید تا هنگام «ثبت دریافت» سریع باشد. «پیش‌فرض» یعنی همان شارژ پایه ساختمان.</div>' +
+      '<div style="overflow-x:auto;max-height:340px"><table class="tbl"><thead><tr><th>#</th><th>واحد</th><th class="lft">شارژ (تومان)</th><th>وضعیت</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+      '<label class="checkitem" style="margin-top:8px"><input type="checkbox" id="chgApplyCur" checked><span>روی شارژ ماه جاری هم اعمال شود</span></label>' +
+      '<button class="btn block" style="margin-top:8px" onclick="saveAllCharges()">' + ic('check') + ' ذخیره شارژها</button></div>';
+  }
+
+  /* دلایل سفارشی دریافت */
+  if(canManage()){
+    var rlist = activeReasons().sort(function(a, b){ return (b.ts||0) - (a.ts||0); });
+    var rrows = '';
+    for(var rr = 0; rr < rlist.length; rr++){
+      rrows += '<div class="rowitem"><span class="avat">' + ic('tag') + '</span>' +
+        '<div class="grow"><div class="t1">' + esc(rlist[rr].title) + '</div></div>' +
+        (canManage() ? '<button class="iconbtn sm soft" onclick="deleteReason(' + esc(JSON.stringify(rlist[rr].id)) + ')" title="حذف دلیل">' + ic('trash') + '</button>' : '') +
+        '</div>';
+    }
+    h += '<div class="card"><h3>' + ic('tag') + ' دلایل سفارشی دریافت</h3>' +
+      '<div class="tiny muted" style="margin-bottom:9px">عنوان‌هایی مثل «ودیعه پارکینگ» یا «جریمه دیرکرد»؛ هنگام ثبت دریافت با گزینه «دلیل دیگر» قابل انتخاب‌اند.</div>' +
+      (rrows ? '<div class="rowlist" style="margin-bottom:10px">' + rrows + '</div>' : '<div class="tiny muted" style="margin-bottom:10px">هنوز دلیلی اضافه نشده است.</div>') +
+      '<div class="frow" style="align-items:flex-end">' +
+      '<div class="field" style="margin:0;flex:1"><input class="inp" id="newReasonTitle" placeholder="عنوان دلیل جدید"></div>' +
+      '<button class="btn sm" style="margin-bottom:1px" onclick="addReasonFromSettings()">' + ic('plus') + ' افزودن</button></div></div>';
+  }
+
+  /* پوسته (روی هر گوشی) */
+  h += '<div class="card"><h3>' + ic('sliders') + ' نمایش این گوشی</h3>' +
+    '<div class="field"><label>پوسته برنامه</label><div class="seg">' +
+    '<button class="' + (device.theme === 'light' ? 'sel' : '') + '" onclick="setTheme(\'light\')">روشن</button>' +
+    '<button class="' + (device.theme === 'dark' ? 'sel' : '') + '" onclick="setTheme(\'dark\')">تیره</button>' +
+    '<button class="' + (device.theme === 'auto' ? 'sel' : '') + '" onclick="setTheme(\'auto\')">خودکار</button>' +
+    '</div></div></div>';
+  return h;
+}
+function saveSettings(){
+  if(!canManage()) return;
+  var s = state.settings;
+  s.buildingName = $('#sName').value.trim() || 'ساختمان من';
+  s.defaultCharge = parseNum($('#sCharge').value);
+  var ny = +$('#sStartY').value, nm = +$('#sStartM').value;
+  var nk = mKey(ny, nm);
+  if(nk !== s.startMonth){
+    if(nk > s.startMonth){ toast('ماه شروع نمی‌تواند بعد از ماه فعلی باشد'); return; }
+    s.startMonth = nk; /* بدون حذف داده — فقط دامنه محاسبات تغییر می‌کند */
+  }
+  s.ts = Date.now();
+  save(); renderHeader(); toast('تنظیمات ذخیره شد ✓'); renderMore();
+}
+function saveAllCharges(){
+  if(!canManage()) return;
+  var us = state.units, cnt = 0;
+  var applyCur = $('#chgApplyCur') && $('#chgApplyCur').checked;
+  var cur = keyOf(jToday());
+  for(var i = 0; i < us.length; i++){
+    var u = us[i];
+    var el = $('#chg' + u.id);
+    if(!el) continue;
+    var val = el.value.trim();
+    var newVal = val === '' ? null : parseNum(val);
+    if(newVal !== u.chargeOverride){
+      u.chargeOverride = newVal;
+      u.ts = Date.now();
+      cnt++;
+      if(applyCur && state.months[cur]){
+        state.months[cur].dues[u.id] = (newVal != null ? newVal : (state.months[cur].default || 0));
+        state.months[cur].ts = Date.now();
+      }
+    }
+  }
+  save(); toast(pd(cnt) + ' شارژ به‌روزرسانی شد ✓'); renderMore();
+}
+/* --- دلایل سفارشی دریافت --- */
+function addReasonFromSettings(){
+  if(!canManage()) return;
+  var t = $('#newReasonTitle').value.trim();
+  if(!t){ toast('عنوان دلیل را بنویسید'); return; }
+  state.reasons.push({ id: uid(), title: t, ts: Date.now() });
+  save(); toast('دلیل «' + t + '» اضافه شد ✓'); renderMore();
+}
+function deleteReason(id){
+  if(!canManage()) return;
+  var r = reasonById(id);
+  if(!r) return;
+  if(!confirm('دلیل «' + r.title + '» حذف شود؟ دریافت‌های قبلی با همین دلیل سر جایشان می‌مانند.')) return;
+  state.reasons = state.reasons.filter(function(x){ return x.id !== id; });
+  markDeleted('reasons', id);
+  save(); toast('دلیل حذف شد'); renderMore();
+}
+function setTheme(th){
+  device.theme = th;
+  saveDevice(); applyTheme(); renderMore();
+}
+function resetAll(){
+  if(!canManage()) return;
+  if(!confirm('همه واحدها، دریافت‌ها، هزینه‌ها و حساب‌ها برای همیشه پاک می‌شوند. مطمئن هستید؟')) return;
+  if(!confirm('این کار قابل بازگشت نیست! واقعاً مطمئنید؟ (بهتر است اول پشتیبان بگیرید)')) return;
+  localStorage.removeItem(STORE_KEY);
+  state = defaultState();
+  save(); applyTheme(); renderHeader(); renderCurrent(); showWelcome();
+}

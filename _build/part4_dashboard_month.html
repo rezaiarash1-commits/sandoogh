@@ -1,0 +1,251 @@
+
+/* ================= داشبورد ================= */
+var _ui = { monthCursor:null, expFilter:'all', reportYear:null, unitSearch:'', stmtUnit:null };
+
+function renderDashboard(){
+  var cur = keyOf(jToday());
+  ensureAllMonths();
+  var bal = fundBalance(), inc = monthIncome(cur), exp = monthExpense(cur), debt = totalDebt();
+  var debtors = activeUnits().filter(function(u){ return unitBalance(u) > 100; }).length;
+  var accs = activeAccounts();
+  var h = '';
+
+  if(!device.lastBackup || (Date.now() - device.lastBackup > 30*864e5)){
+    h += '<div class="chip" onclick="showTab(\'more\')">' + ic('alert') +
+      '<span>مدتی است پشتیبان نگرفته‌اید. برای امنیت داده‌ها همین حالا از اطلاعات نسخه پشتیبان بگیرید.</span></div>';
+  }
+
+  var accChips = '';
+  for(var a = 0; a < accs.length; a++){
+    accChips += '<span class="mini-chip" onclick="showTab(\'accounts\')">' +
+      (accs[a].kind === 'bank' ? ic('bank', 12) : ic('wallet', 12)) + ' ' +
+      esc(accs[a].name) + ': <b class="num">' + money(accountBalance(accs[a])) + '</b></span>';
+  }
+
+  h += '<div class="grid2">' +
+    '<div class="stat hero"><div class="lbl">' + ic('wallet') + ' موجودی کل</div>' +
+    '<div class="val num">' + money(bal) + ' <span class="unit">تومان</span></div>' +
+    '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">' + accChips + '</div></div>' +
+    '<div class="stat"><div class="lbl">' + ic('down') + ' دریافتی ' + monthLabel(cur) + '</div>' +
+    '<div class="val num pos">' + money(inc) + ' <span class="unit">تومان</span></div></div>' +
+    '<div class="stat"><div class="lbl">' + ic('up') + ' هزینه ' + monthLabel(cur) + '</div>' +
+    '<div class="val num neg">' + money(exp) + ' <span class="unit">تومان</span></div></div>' +
+    '<div class="stat"><div class="lbl">' + ic('alert') + ' بدهی باز واحدها</div>' +
+    '<div class="val num neg">' + money(debt) + ' <span class="unit">تومان</span></div></div>' +
+    '<div class="stat"><div class="lbl">' + ic('users') + ' واحدهای بدهکار</div>' +
+    '<div class="val num">' + pd(debtors) + ' <span class="unit">واحد از ' + pd(activeUnits().length) + '</span></div></div>' +
+    '</div>';
+
+  h += '<div class="fab-row">' +
+    '<button class="btn" onclick="receiptModal()">' + ic('plus') + ' دریافت</button>' +
+    '<button class="btn ghost" onclick="expenseModal()">' + ic('plus') + ' هزینه</button>' +
+    '<button class="btn gray" onclick="transferModal()">' + ic('swap') + ' انتقال</button>' +
+    '</div>';
+
+  /* آخرین رویدادها */
+  var feed = [];
+  for(var i = 0; i < state.payments.length; i++) feed.push({ t:'pay', d:state.payments[i] });
+  for(var j = 0; j < state.expenses.length; j++) feed.push({ t:'exp', d:state.expenses[j] });
+  for(var w = 0; w < state.transfers.length; w++) feed.push({ t:'tr', d:state.transfers[w] });
+  feed.sort(function(a, b){ return (b.d.ts||0) - (a.d.ts||0); });
+  h += '<div class="sec-title"><h2>آخرین رویدادها</h2></div>';
+  if(!feed.length){
+    h += '<div class="card"><div class="empty">' + ic('inbox') + '<div class="t">هنوز چیزی ثبت نشده</div>' +
+      '<div class="s">اولین پرداخت یا هزینه را از دکمه‌های بالا ثبت کنید</div></div></div>';
+  } else {
+    h += '<div class="card rowlist">';
+    for(var k = 0; k < Math.min(8, feed.length); k++){
+      var f = feed[k];
+      if(f.t === 'pay'){
+        var u = unitById(f.d.unitId);
+        h += '<div class="rowitem" onclick="receiptModal(null,null,' + esc(JSON.stringify(f.d.id)) + ')">' +
+          '<span class="avat">' + ic('down') + '</span>' +
+          '<div class="grow"><div class="t1">' + esc(u ? unitName(u) : 'واحد') + '</div>' +
+          '<div class="t2">' + esc(receiptPurposeText(f.d)) + ' · ' + esc(accountName(f.d.accountId)) + ' · ' + fmtJDate(f.d.y, f.d.m, f.d.d) + '</div></div>' +
+          '<div class="side money pos">+' + money(f.d.amount) + '</div></div>';
+      } else if(f.t === 'exp'){
+        var c = catById(f.d.cat);
+        h += '<div class="rowitem" onclick="expenseModal(' + esc(JSON.stringify(f.d.id)) + ')">' +
+          '<span class="avat gray"><span class="dot" style="background:' + c.color + '"></span></span>' +
+          '<div class="grow"><div class="t1">' + esc(f.d.title) + '</div>' +
+          '<div class="t2">' + esc(c.name) + ' · ' + esc(accountName(f.d.accountId)) + ' · ' + fmtJDate(f.d.y, f.d.m, f.d.d) + '</div></div>' +
+          '<div class="side money neg">−' + money(f.d.amount) + '</div></div>';
+      } else {
+        h += '<div class="rowitem" onclick="transferModal(' + esc(JSON.stringify(f.d.id)) + ')">' +
+          '<span class="avat" style="background:var(--info-soft);color:var(--info)">' + ic('swap') + '</span>' +
+          '<div class="grow"><div class="t1">انتقال وجه</div>' +
+          '<div class="t2">از ' + esc(accountName(f.d.fromId)) + ' به ' + esc(accountName(f.d.toId)) +
+          ((+f.d.fee > 0) ? ' · کارمزد ' + money(f.d.fee) : '') + '</div></div>' +
+          '<div class="side money neu">' + money(f.d.amount) + '</div></div>';
+      }
+    }
+    h += '</div>';
+  }
+  $('#tab-dashboard').innerHTML = h;
+}
+
+/* ================= صفحه ماه ================= */
+function curMonth(){
+  var ms = monthList();
+  if(!_ui.monthCursor || ms.indexOf(_ui.monthCursor) < 0) _ui.monthCursor = ms[ms.length-1];
+  return _ui.monthCursor;
+}
+function navMonth(dir){
+  var ms = monthList(), i = ms.indexOf(curMonth());
+  i = clamp(i + dir, 0, ms.length-1);
+  _ui.monthCursor = ms[i];
+  renderMonth();
+}
+function setMonthFromSelect(v){ _ui.monthCursor = v; renderMonth(); }
+
+function renderMonth(){
+  ensureAllMonths();
+  var k = curMonth();
+  var m = state.months[k];
+  var ms = monthList(), idx = ms.indexOf(k);
+  var inc = monthIncome(k), exp = monthExpense(k);
+  var mgr = canManage();
+
+  var h = '<div class="msel">' +
+    '<button class="navbtn" onclick="navMonth(-1)"' + (idx <= 0 ? ' disabled' : '') + '>' + ic('chevR') + '</button>' +
+    '<div class="cur" onclick="monthJump()">' + monthLabel(k) + '</div>' +
+    '<button class="navbtn" onclick="navMonth(1)"' + (idx >= ms.length-1 ? ' disabled' : '') + '>' + ic('chevL') + '</button>' +
+    '</div>';
+
+  h += '<div class="grid2">' +
+    '<div class="stat"><div class="lbl">' + ic('down') + ' دریافتی ماه</div><div class="val num pos">' + money(inc) + '</div></div>' +
+    '<div class="stat"><div class="lbl">' + ic('up') + ' هزینه ماه</div><div class="val num neg">' + money(exp) + '</div></div>' +
+    '</div>';
+
+  /* شارژ پایه ماه */
+  if(mgr){
+    h += '<div class="card"><h3>' + ic('coin') + ' شارژ پایه این ماه</h3>' +
+      '<div class="frow" style="align-items:flex-end">' +
+      '<div class="field" style="margin:0"><label>مبلغ پایه (تومان)</label>' +
+      '<input class="inp num amt-in" id="mDefault" inputmode="decimal" data-words="1" value="' + (m.default ? group3(String(m.default)) : '') + '" placeholder="مثلاً ۵۰۰٬۰۰۰">' +
+      '<div class="inwords" id="mDefaultWords"></div></div>' +
+      '<button class="btn sm" style="margin-bottom:1px" onclick="saveMonthDefault(\'' + k + '\')">' + ic('save') + ' ذخیره</button>' +
+      '</div>' +
+      '<div class="tiny muted" style="margin-top:7px">با ذخیره، شارژ همه واحدهایی که مبلغ اختصاصی ندارند به‌روزرسانی می‌شود. برای تغییر شارژ یک واحد، از آیکون ✎ همان ردیف استفاده کنید.</div></div>';
+  } else {
+    h += '<div class="card small muted"><b>شارژ پایه این ماه:</b> <span class="num">' + money(m.default || 0) + ' تومان</span> — تغییر شارژ فقط توسط مدیر</div>';
+  }
+
+  /* جدول واحدها */
+  var us = activeUnits().slice().sort(function(a, b){ return a.no - b.no; });
+  var settled = 0, partial = 0, debtor = 0, creditor = 0, sumDue = 0, sumPaid = 0;
+  var rows = '';
+  for(var i = 0; i < us.length; i++){
+    var u = us[i];
+    var due = unitDue(k, u), paid = paidInMonth(u.id, k), rem = due - paid;
+    sumDue += due; sumPaid += paid;
+    var badge, rowCls = '';
+    if(due === 0 && paid === 0){ badge = '<span class="badge b-mut">—</span>'; rowCls = ' style="opacity:.5"'; }
+    else if(rem > 0 && paid > 0){ badge = '<span class="badge b-warn">ناقص</span>'; partial++; }
+    else if(rem > 0){ badge = '<span class="badge b-danger">بدهی</span>'; debtor++; }
+    else if(rem < 0){ badge = '<span class="badge b-info">بستانکار</span>'; creditor++; }
+    else { badge = '<span class="badge b-ok">' + ic('check') + ' تسویه</span>'; settled++; }
+    rows += '<tr class="clickable" onclick="receiptModal(' + esc(JSON.stringify(u.id)) + ',\'' + k + '\')"' + rowCls + '>' +
+      '<td class="num muted">' + pd(u.no) + '</td>' +
+      '<td><div style="font-weight:700">' + esc(u.label || ('واحد ' + pd(u.no))) + '</div>' +
+      '<div class="tiny muted num">شارژ: ' + money(due) + '</div></td>' +
+      '<td class="lft num' + (rem > 0 ? ' neg' : ' pos') + '">' + money(paid) + (rem !== 0 ? '<div class="tiny muted num">' + (rem > 0 ? 'مانده ' + money(rem) : 'اضافی ' + money(-rem)) + '</div>' : '') + '</td>' +
+      '<td>' + badge + '</td>' +
+      '<td>' + (mgr ? '<span class="iconchip" onclick="event.stopPropagation();editDue(\'' + k + '\',' + esc(JSON.stringify(u.id)) + ')" title="تغییر شارژ این واحد">' + ic('edit') + '</span>' : '') + '</td>' +
+      '</tr>';
+  }
+  h += '<div class="card" style="padding:10px 12px"><h3 style="padding:6px 4px 4px">' + ic('building') + ' وضعیت شارژ واحدها</h3>' +
+    '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>#</th><th>واحد</th><th class="lft">پرداختی</th><th>وضعیت</th>' + (mgr ? '<th></th>' : '') + '</tr></thead>' +
+    '<tbody>' + rows + '</tbody>' +
+    '<tfoot><tr><td></td><td>جمع</td><td class="lft num">' + money(sumPaid) + ' <span class="tiny muted">از ' + money(sumDue) + '</span></td><td' + (mgr ? ' colspan="2"' : '') + '></td></tr></tfoot>' +
+    '</table></div></div>';
+
+  h += '<div class="card small" style="display:flex;gap:14px;flex-wrap:wrap;justify-content:center">' +
+    '<span><span class="badge b-ok">تسویه</span> ' + pd(settled) + '</span>' +
+    '<span><span class="badge b-warn">ناقص</span> ' + pd(partial) + '</span>' +
+    '<span><span class="badge b-danger">بدهی</span> ' + pd(debtor) + '</span>' +
+    '<span><span class="badge b-info">بستانکار</span> ' + pd(creditor) + '</span>' +
+    '</div>';
+
+  h += '<button class="btn block" onclick="receiptModal(null,\'' + k + '\')">' + ic('plus') + ' ثبت دریافت در ' + monthLabel(k) + '</button>' +
+    (mgr ? '<button class="btn block ghost" style="margin-top:8px" onclick="bulkImportModal()">' + ic('zap') + ' ورود گروهی از صورت‌حساب بانک (اکسل)</button>' : '');
+
+  /* گزارش وصول شارژ ماه‌ها: شارژ در ماه خودش + تاریخ واقعی واریز */
+  h += chargeCollectionReport();
+
+  $('#tab-month').innerHTML = h;
+  initAmounts();
+}
+/* برای هر ماه: شارژ دوره، وصول‌شده، مانده و تاریخ آخرین واریز */
+function chargeCollectionReport(){
+  var ms = monthList();
+  if(!ms.length) return '';
+  var rows = '', totDue = 0, totGot = 0;
+  for(var i = 0; i < ms.length; i++){
+    var k = ms[i];
+    var due = 0, got = 0, last = null;
+    var us = state.units;
+    for(var j = 0; j < us.length; j++){
+      if(us[j].joinedMonth && k < us[j].joinedMonth) continue;
+      due += unitDue(k, us[j]);
+    }
+    for(var p = 0; p < state.payments.length; p++){
+      var pay = state.payments[p];
+      if((pay.purpose || 'charge') !== 'charge') continue;
+      if((pay.month || pay.forMonth) !== k) continue;
+      got += pay.amount;
+      if(!last || (pay.y * 12 + pay.m) * 40 + pay.d > (last.y * 12 + last.m) * 40 + last.d) last = { y:pay.y, m:pay.m, d:pay.d };
+    }
+    totDue += due; totGot += got;
+    var rem = due - got;
+    var late = last && (last.y * 12 + last.m) > parseKey(k).y * 12 + parseKey(k).m;
+    rows += '<tr' + (k === curMonth() ? ' style="font-weight:700"' : '') + '><td>' + monthLabel(k) + '</td>' +
+      '<td class="lft num">' + (due ? money(due) : '—') + '</td>' +
+      '<td class="lft num pos">' + (got ? money(got) : '—') + '</td>' +
+      '<td class="lft num' + (rem > 100 ? ' neg' : ' pos') + '">' + (rem > 100 ? money(rem) : (due ? 'تسویه' : '—')) + '</td>' +
+      '<td class="tiny">' + (last ? fmtJDate(last.y, last.m, last.d) + (late ? ' <span class="badge b-warn">دیرهنگام</span>' : '') : '—') + '</td></tr>';
+  }
+  var h = '<div class="card" style="margin-top:14px"><h3>' + ic('chart') + ' وضعیت وصول شارژ ماه‌ها</h3>' +
+    '<div class="tiny muted" style="margin-bottom:8px">شارژ هر ماه در همان ماه بدهکار می‌شود؛ ولی تاریخ واریز واقعی هر وصول جدا ثبت و این‌جا نشان داده می‌شود. برچسب «دیرهنگام» یعنی پول آن ماه بعداً (ماه دیگر) واریز شده است.</div>' +
+    '<div style="overflow-x:auto;max-height:44vh"><table class="tbl"><thead><tr><th>ماه</th><th class="lft">شارژ دوره</th><th class="lft">وصول‌شده</th><th class="lft">مانده</th><th>آخرین واریز</th></tr></thead><tbody>' + rows + '</tbody>' +
+    '<tfoot><tr><td>جمع</td><td class="lft num">' + money(totDue) + '</td><td class="lft num pos">' + money(totGot) + '</td><td class="lft num' + (totDue - totGot > 100 ? ' neg' : ' pos') + '">' + money(totDue - totGot) + '</td><td></td></tr></tfoot></table></div></div>';
+  return h;
+}
+function monthJump(){
+  var ms = monthList().slice().reverse(), k = curMonth();
+  var opts = '';
+  for(var i = 0; i < ms.length; i++) opts += '<option value="' + ms[i] + '"' + (ms[i] === k ? ' selected' : '') + '>' + monthLabel(ms[i]) + '</option>';
+  openModal(modalHead('انتخاب ماه') +
+    '<div class="field"><select class="inp" id="jumpSel">' + opts + '</select></div>' +
+    '<button class="btn block" onclick="_ui.monthCursor=document.getElementById(\'jumpSel\').value;closeModal();renderMonth()">برو</button>');
+}
+function saveMonthDefault(k){
+  if(!canManage()) return;
+  var v = parseNum($('#mDefault').value);
+  var m = state.months[k];
+  var old = m.default || 0;
+  m.default = v;
+  var us = activeUnits();
+  for(var i = 0; i < us.length; i++){
+    var uidv = us[i].id;
+    if(m.dues[uidv] == null || m.dues[uidv] === old) m.dues[uidv] = v;
+  }
+  m.ts = Date.now();
+  save(); toast('شارژ پایه ذخیره شد'); renderMonth();
+}
+function editDue(k, unitId){
+  if(!canManage()) return;
+  var u = unitById(unitId), m = state.months[k];
+  var curv = m.dues[unitId] != null ? m.dues[unitId] : 0;
+  openModal(modalHead('شارژ ' + esc(unitName(u)) + ' — ' + monthLabel(k)) +
+    '<div class="field"><label>مبلغ شارژ این واحد برای این ماه (تومان)</label>' +
+    '<input class="inp num amt-in" id="dueVal" inputmode="decimal" data-words="1" value="' + (curv ? group3(String(curv)) : '') + '">' +
+    '<div class="inwords" id="dueValWords"></div></div>' +
+    '<button class="btn block" onclick="applyDue(\'' + k + '\',\'' + unitId + '\')">ذخیره</button>');
+}
+function applyDue(k, unitId){
+  if(!canManage()) return;
+  state.months[k].dues[unitId] = parseNum($('#dueVal').value);
+  state.months[k].ts = Date.now();
+  save(); closeModal(); toast('شارژ واحد به‌روزرسانی شد'); renderMonth();
+}

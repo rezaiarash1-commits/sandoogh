@@ -1,0 +1,514 @@
+
+/* ================= ذخیره‌سازی (نسخه ۲ — چندنفره) ================= */
+var STORE_KEY = 'blockFundData.v1';
+var DEVICE_KEY = 'blockFundDevice.v1';
+var state = null;
+var device = null;
+
+/* تنظیمات روی هر گوشی (همگام نمی‌شود) */
+function defaultDevice(){
+  return { theme:'auto', role:'manager', welcomed:false, lastBackup:null,
+    sync:{ method:'google', url:'', pass:'', room:'', anonKey:'', enabled:false } };
+}
+function loadDevice(){
+  try{
+    device = JSON.parse(localStorage.getItem(DEVICE_KEY) || 'null') || defaultDevice();
+  }catch(e){ device = defaultDevice(); }
+  var d = defaultDevice(), k;
+  for(k in d) if(device[k] === undefined) device[k] = d[k];
+  for(k in d.sync) if(device.sync[k] === undefined) device.sync[k] = d.sync[k];
+}
+function saveDevice(){ try{ localStorage.setItem(DEVICE_KEY, JSON.stringify(device)); }catch(e){} }
+
+function defaultState(){
+  var cur = keyOf(jToday());
+  var units = [];
+  for(var i = 1; i <= 34; i++){
+    /* شناسه قطعی u1..u34 تا دو گوشیِ جدا به همان شناسه‌ها برسند */
+    /* joinedMonth خالی = از ابتدای دوره محاسبات (برای ورود اطلاعات سال‌های قبل) */
+    units.push({ id:'u'+i, no:i, label:'', area:80, parking:'', storage:'', chargeOverride:null, openingDebt:0, note:'', active:true, joinedMonth:null });
+  }
+  var now = Date.now();
+  return {
+    version:2,
+    settings:{ buildingName:'ساختمان من', defaultCharge:0, startMonth:cur, ts:now },
+    meta:{},
+    units:units,
+    months:{},
+    payments:[],
+    expenses:[],
+    shares:[],
+    reasons:[],
+    accounts:[{ id:uid(), name:'صندوق نقدی', bank:'', kind:'cash', opening:0, note:'', ts:now }],
+    transfers:[],
+    tombstones:{ payments:{}, expenses:{}, shares:{}, reasons:{}, accounts:{}, transfers:{} }
+  };
+}
+function loadState(){
+  try{
+    var raw = localStorage.getItem(STORE_KEY);
+    if(raw){
+      state = JSON.parse(raw);
+      if(!state || !state.units) throw new Error('bad data');
+    } else {
+      state = defaultState();
+    }
+  }catch(e){
+    console.error(e);
+    state = defaultState();
+  }
+  migrateState();
+}
+/* ارتقا و تعمیر داده‌ها */
+function migrateState(){
+  var changed = false;
+  if(!state.meta) { state.meta = {}; changed = true; }
+  if(!state.tombstones){ state.tombstones = { payments:{}, expenses:{}, accounts:{}, transfers:{} }; changed = true; }
+  if(!state.tombstones.shares){ state.tombstones.shares = {}; changed = true; }
+  if(!state.transfers){ state.transfers = []; changed = true; }
+  if(!state.accounts){ state.accounts = []; changed = true; }
+  if(!state.shares){ state.shares = []; changed = true; }
+  if(!state.reasons){ state.reasons = []; changed = true; }
+  if(!state.tombstones.reasons){ state.tombstones.reasons = {}; changed = true; }
+  if(!state.settings) state.settings = {};
+
+  /* نسخه ۱ → ۲: انتقال موجودی اولیه صندوق به حساب نقدی + شناسه قطعی واحدها */
+  if(!state.version || state.version < 2){
+    var now = Date.now();
+    var cash = null;
+    for(var a = 0; a < state.accounts.length; a++) if(state.accounts[a].kind === 'cash'){ cash = state.accounts[a]; break; }
+    if(!cash){
+      cash = { id:uid(), name:'صندوق نقدی', bank:'', kind:'cash', opening:(state.settings.openingCash || 0), note:'انتقال‌یافته از نسخه قبل', ts:now };
+      state.accounts.push(cash);
+    }
+    for(var p = 0; p < state.payments.length; p++) if(!state.payments[p].accountId) state.payments[p].accountId = cash.id;
+    for(var e = 0; e < state.expenses.length; e++) if(!state.expenses[e].accountId) state.expenses[e].accountId = cash.id;
+    delete state.settings.openingCash;
+    state.settings.ts = state.settings.ts || now;
+    /* شناسه قطعی واحدها + بازنشانی ارجاع‌ها */
+    var map = {};
+    for(var i = 0; i < state.units.length; i++){
+      var u = state.units[i];
+      var nid = 'u' + u.no;
+      if(u.id !== nid){ map[u.id] = nid; u.id = nid; }
+    }
+    for(var ok in map){
+      var newId = map[ok];
+      for(var p2 = 0; p2 < state.payments.length; p2++) if(state.payments[p2].unitId === ok) state.payments[p2].unitId = newId;
+      for(var mk in state.months){
+        var mm = state.months[mk];
+        if(mm.dues && mm.dues[ok] != null){ mm.dues[newId] = mm.dues[ok]; delete mm.dues[ok]; }
+      }
+    }
+    state.version = 2;
+    changed = true;
+  }
+  /* ماه‌ها بدون ts (برای ادغام) */
+  for(var mk2 in state.months) if(state.months[mk2].ts == null){ state.months[mk2].ts = 0; changed = true; }
+  for(var k2 in state.months){
+    var m2 = state.months[k2];
+    if(!m2.dues) m2.dues = {};
+  }
+  if(changed) state.version = 2;
+}
+var _saveT = null;
+function save(){
+  try{
+    state.savedAt = Date.now();
+    localStorage.setItem(STORE_KEY, JSON.stringify(state));
+  }catch(e){
+    toast('خطا در ذخیره‌سازی! حافظه پر است.');
+  }
+  if(Sync && Sync.cfg && Sync.cfg().enabled) Sync.pushSoon();
+}
+function saveLocalOnly(){
+  try{
+    state.savedAt = Date.now();
+    localStorage.setItem(STORE_KEY, JSON.stringify(state));
+  }catch(e){}
+}
+
+/* ================= دسترسی بر اساس نقش ================= */
+function canManage(){ return !device || device.role !== 'deputy'; }
+function canAdd(){ return true; }
+
+/* ================= محاسبات ================= */
+function activeUnits(){ return state.units.filter(function(u){ return u.active !== false; }); }
+function unitById(id){ for(var i = 0; i < state.units.length; i++) if(state.units[i].id === id) return state.units[i]; return null; }
+function unitName(u){ return 'واحد ' + pd(u.no) + (u.label ? ' — ' + u.label : ''); }
+
+/* --- ساکن هر واحد در یک تاریخ (برای گزارش‌های دوره سکونت) --- */
+function residentAt(u, y, m, d){
+  if(u.tenancy !== 'tenant' && !(u.pastTenancies && u.pastTenancies.length)) return null;
+  var t = j2d(y, m, d || 15), i, p;
+  if(u.pastTenancies){
+    for(i = 0; i < u.pastTenancies.length; i++){
+      p = u.pastTenancies[i];
+      if(!p.name) continue;
+      if(p.tenStart && t < j2d(p.tenStart.y, p.tenStart.m, p.tenStart.d || 1)) continue;
+      if(p.tenEnd && t > j2d(p.tenEnd.y, p.tenEnd.m, p.tenEnd.d || 31)) continue;
+      return p.name;
+    }
+  }
+  if(u.tenancy === 'tenant' && u.tenantName){
+    if(u.tenStart && t < j2d(u.tenStart.y, u.tenStart.m, u.tenStart.d || 1)) return null;
+    if(u.tenEnd && t > j2d(u.tenEnd.y, u.tenEnd.m, u.tenEnd.d || 31)) return null;
+    return u.tenantName;
+  }
+  return null;
+}
+function resTag(u, y, m, d){
+  var n = residentAt(u, y, m, d);
+  return n ? ' · ساکن: ' + esc(n) : '';
+}
+
+/* --- مالک هر واحد در یک تاریخ (برای تفکیک دوره‌های مالکیت در گزارش‌ها) --- */
+function ownerAt(u, y, m, d){
+  var t = j2d(y, m, d || 15), i, p;
+  if(u.pastOwners){
+    for(i = 0; i < u.pastOwners.length; i++){
+      p = u.pastOwners[i];
+      if(!p.name) continue;
+      if(p.ownStart && t < j2d(p.ownStart.y, p.ownStart.m, p.ownStart.d || 1)) continue;
+      if(p.ownEnd && t >= j2d(p.ownEnd.y, p.ownEnd.m, p.ownEnd.d || 1)) continue;
+      return p.name;
+    }
+  }
+  var curName = u.ownerName || u.label || null;
+  if(curName){
+    if(u.ownerStart && t < j2d(u.ownerStart.y, u.ownerStart.m, u.ownerStart.d || 1)) return null;
+    return curName;
+  }
+  return null;
+}
+/* برچسب مالک فقط وقتی معنا دارد که تغییر مالکیت ثبت شده باشد */
+function ownTag(u, y, m, d){
+  if(!(u.pastOwners && u.pastOwners.length)) return '';
+  var n = ownerAt(u, y, m, d);
+  return n ? ' · مالک: ' + esc(n) : '';
+}
+function currentOwnerName(u){
+  return u.ownerName || u.label || '';
+}
+
+/* --- دلایل سفارشی دریافت --- */
+function activeReasons(){ return (state.reasons || []).filter(function(r){ return r.id && !state.tombstones.reasons[r.id]; }); }
+function reasonById(id){
+  if(!id) return null;
+  var list = state.reasons || [];
+  for(var i = 0; i < list.length; i++) if(list[i].id === id && !state.tombstones.reasons[id]) return list[i];
+  return null;
+}
+
+/* --- شماره کارت واحدها و تشخیص خودکار واریز --- */
+function unitCardNumbers(u){
+  if(!u || !u.cards) return [];
+  return String(u.cards).split(/[^\d]+/).filter(function(s){ return s.length >= 4; });
+}
+/* از متن پیام بانک: شماره کارت/کارت‌به‌کارت را با کارت ثبت‌شده واحدها تطبیق می‌دهد */
+function matchUnitByCard(text){
+  if(!text) return null;
+  var t = toEnDigits(String(text));
+  /* کاندیدها: توالی ۴ تا ۱۹ رقمی (کارت کامل یا ۴رقم آخر) */
+  var cands = t.match(/\d{4,19}/g) || [];
+  var us = state.units, i, j, k, cards;
+  /* اول تطبیق کامل */
+  for(i = 0; i < us.length; i++){
+    cards = unitCardNumbers(us[i]);
+    for(j = 0; j < cards.length; j++){
+      for(k = 0; k < cands.length; k++){
+        if(cands[k].length >= 12 && cards[j].indexOf(cands[k]) >= 0) return us[i];
+        if(cands[k].length >= 12 && cands[k].indexOf(cards[j]) >= 0 && cards[j].length >= 12) return us[i];
+      }
+    }
+  }
+  /* بعد ۴رقم آخر (اگر یکتا باشد) */
+  var hits = [];
+  for(i = 0; i < us.length; i++){
+    cards = unitCardNumbers(us[i]);
+    for(j = 0; j < cards.length; j++){
+      var tail = cards[j].slice(-4);
+      for(k = 0; k < cands.length; k++){
+        if(cands[k].length >= 4 && (cands[k].indexOf(tail) >= 0 || tail.indexOf(cands[k].slice(-4)) === 0 && cands[k].length <= 4)){
+          if((cands[k].slice(-4) === tail || cands[k] === tail) && hits.indexOf(us[i]) < 0){ hits.push(us[i]); }
+        }
+      }
+    }
+  }
+  if(hits.length === 1) return hits[0];
+  return null;
+}
+/* مبلغ و تاریخ را از متن پیام بانک بیرون می‌کشد */
+function parseBankMessage(text){
+  var t = toEnDigits(String(text || ''));
+  var out = { unit: null, amount: 0, date: null };
+  out.unit = matchUnitByCard(t);
+  /* فقط شماره کارت‌ها را از متن حذف کن (نه مبالغ بدون جداکننده) */
+  var clean = t
+    .replace(/\d{4}[-\s][Xx\d]{4}[-\s][Xx\d]{4}[-\s][Xx\d]{4}/g, ' ')
+    .replace(/\d{12,19}/g, ' ');
+  var nums = clean.match(/\d{1,3}(?:[,٬]\d{3})+|\d{3,}/g) || [];
+  var best = 0;
+  for(var i = 0; i < nums.length; i++){
+    var n = parseNum(nums[i]);
+    if(n > best && n < 1e12) best = n;
+  }
+  out.amount = best;
+  /* تاریخ شمسی: ۱۴۰۵/۰۹/۰۱ یا ۱۴۰۵-۹-۱ */
+  var dm = t.match(/\b(1[34]\d{2})[\/\-.](\d{1,2})[\/\-.](\d{1,2})\b/);
+  if(dm){
+    var y = +dm[1], m = +dm[2], d = +dm[3];
+    if(m >= 1 && m <= 12 && d >= 1 && d <= 31) out.date = { y:y, m:m, d:d };
+  }
+  return out;
+}
+
+/* --- حساب‌ها --- */
+function activeAccounts(){ return state.accounts.filter(function(a){ return a.active !== false; }); }
+function accountById(id){ for(var i = 0; i < state.accounts.length; i++) if(state.accounts[i].id === id) return state.accounts[i]; return null; }
+function accountName(id){ var a = accountById(id); return a ? a.name : '—'; }
+function accountBalance(a){
+  var bal = (+a.opening || 0), i;
+  for(i = 0; i < state.payments.length; i++) if(state.payments[i].accountId === a.id) bal += state.payments[i].amount;
+  for(i = 0; i < state.expenses.length; i++) if(state.expenses[i].accountId === a.id) bal -= state.expenses[i].amount;
+  for(i = 0; i < state.transfers.length; i++){
+    var t = state.transfers[i];
+    if(t.fromId === a.id) bal -= ((+t.amount||0) + (+t.fee||0));
+    if(t.toId === a.id) bal += (+t.amount||0);
+  }
+  return bal;
+}
+function fundBalance(){
+  var s = 0, accs = activeAccounts();
+  for(var i = 0; i < accs.length; i++) s += accountBalance(accs[i]);
+  return s;
+}
+function accountHasTx(id){
+  var i;
+  for(i = 0; i < state.payments.length; i++) if(state.payments[i].accountId === id) return true;
+  for(i = 0; i < state.expenses.length; i++) if(state.expenses[i].accountId === id) return true;
+  for(i = 0; i < state.transfers.length; i++) if(state.transfers[i].fromId === id || state.transfers[i].toId === id) return true;
+  return false;
+}
+function markDeleted(col, id){
+  if(!state.tombstones[col]) state.tombstones[col] = {};
+  state.tombstones[col][id] = Date.now();
+}
+
+/* --- ماه و بدهی --- */
+function ensureMonth(k){
+  var m = state.months[k];
+  if(!m){ m = state.months[k] = { default:(state.settings.defaultCharge||0), dues:{}, ts:Date.now() }; }
+  var dflt = (m.default != null ? m.default : (state.settings.defaultCharge||0));
+  var touched = false;
+  for(var i = 0; i < state.units.length; i++){
+    var u = state.units[i];
+    if(u.active === false) continue;
+    if(u.joinedMonth && u.joinedMonth > k) continue;
+    if(m.dues[u.id] == null){ m.dues[u.id] = (u.chargeOverride != null ? u.chargeOverride : dflt); touched = true; }
+  }
+  if(touched) m.ts = Date.now();
+  return m;
+}
+function ensureAllMonths(){
+  var ms = monthList();
+  for(var i = 0; i < ms.length; i++) ensureMonth(ms[i]);
+}
+function unitDue(k, u){
+  var m = state.months[k];
+  if(!m || m.dues[u.id] == null) return 0;
+  return m.dues[u.id];
+}
+function paidInMonth(unitId, k){
+  /* فقط دریافت‌های «بابت شارژ» آن ماه */
+  var s = 0, ps = state.payments;
+  for(var i = 0; i < ps.length; i++){
+    var p = ps[i];
+    if(p.unitId === unitId && (p.purpose || 'charge') === 'charge' && (p.month || p.forMonth) === k) s += p.amount;
+  }
+  return s;
+}
+function shareFor(sh, u){
+  var shs = (sh && sh.shares) || {};
+  return +shs[u.id] || 0;
+}
+function shareReceived(shareId, unitId){
+  var s = 0, ps = state.payments;
+  for(var i = 0; i < ps.length; i++){
+    var p = ps[i];
+    if(p.unitId === unitId && p.purpose === 'share' && p.shareId === shareId) s += p.amount;
+  }
+  return s;
+}
+function unitBalance(u){
+  /* بدهی = اولیه + شارژ ماه‌ها + سهم‌ها − همه دریافت‌ها */
+  var bal = (+u.openingDebt || 0);
+  var ms = monthList(), i;
+  for(i = 0; i < ms.length; i++) bal += unitDue(ms[i], u) - paidInMonth(u.id, ms[i]);
+  var cur = keyOf(jToday());
+  var shs = state.shares || [];
+  for(i = 0; i < shs.length; i++){
+    if(shs[i].period > cur) continue;
+    bal += shareFor(shs[i], u) - shareReceived(shs[i].id, u.id);
+  }
+  for(i = 0; i < state.payments.length; i++){
+    var p = state.payments[i];
+    if(p.unitId === u.id && (p.purpose === 'onAccount' || p.purpose === 'reason')) bal -= p.amount;
+  }
+  return bal;
+}
+function totalPayments(){ var s = 0, ps = state.payments; for(var i = 0; i < ps.length; i++) s += ps[i].amount; return s; }
+function totalExpenses(){ var s = 0, es = state.expenses; for(var i = 0; i < es.length; i++) s += es[i].amount; return s; }
+function monthIncome(k){
+  var s = 0, ps = state.payments;
+  for(var i = 0; i < ps.length; i++) if(ps[i].forMonth === k) s += ps[i].amount;
+  return s;
+}
+function monthExpense(k){
+  var s = 0, i;
+  var es = state.expenses;
+  for(i = 0; i < es.length; i++) if(mKey(es[i].y, es[i].m) === k) s += es[i].amount;
+  var ts = state.transfers;
+  for(i = 0; i < ts.length; i++) if(mKey(ts[i].y, ts[i].m) === k) s += (+ts[i].fee || 0);
+  return s;
+}
+function totalDebt(){
+  var s = 0, us = activeUnits();
+  for(var i = 0; i < us.length; i++){ var b = unitBalance(us[i]); if(b > 0) s += b; }
+  return s;
+}
+function expShare(exp, u){
+  if(exp.split === 'area'){
+    var tot = 0, us = activeUnits();
+    for(var i = 0; i < us.length; i++) tot += (+us[i].area || 0);
+    return tot > 0 ? exp.amount * (+u.area||0) / tot : 0;
+  }
+  if(exp.split === 'units'){
+    var ids = exp.unitIds || [];
+    return ids.indexOf(u.id) >= 0 ? exp.amount / Math.max(1, ids.length) : 0;
+  }
+  return exp.amount / Math.max(1, activeUnits().length);
+}
+function splitLabel(exp){
+  if(exp.split === 'area') return 'تقسیم بر اساس متراژ';
+  if(exp.split === 'units') return 'تقسیم بین ' + pd((exp.unitIds||[]).length) + ' واحد مشخص';
+  return 'تقسیم متساوی بین ' + pd(activeUnits().length) + ' واحد';
+}
+var CATS = [
+  { id:'nazafat',  name:'نظافت و شویندگی', color:'#0d9488' },
+  { id:'asansor',  name:'آسانسور',          color:'#7c3aed' },
+  { id:'shabake',  name:'آب، برق و گاز مشترک', color:'#2563eb' },
+  { id:'saridar',  name:'حقوق سرایدار',      color:'#d97706' },
+  { id:'tamir',    name:'تعمیرات و نگهداری', color:'#dc2626' },
+  { id:'edari',    name:'هزینه اداری و متفرقه', color:'#64748b' },
+  { id:'sayer',    name:'سایر',              color:'#0f766e' }
+];
+function catById(id){ for(var i = 0; i < CATS.length; i++) if(CATS[i].id === id) return CATS[i]; return CATS[CATS.length-1]; }
+
+/* ================= زیرساخت UI ================= */
+var currentTab = 'dashboard';
+function showTab(name){
+  currentTab = name;
+  $$('.tab').forEach(function(s){ s.classList.toggle('active', s.id === 'tab-' + name); });
+  var btns = $$('#nav .nav-item');
+  for(var i = 0; i < btns.length; i++) btns[i].classList.toggle('sel', btns[i].getAttribute('data-tab') === name);
+  renderCurrent();
+  window.scrollTo(0, 0);
+}
+function renderCurrent(){
+  if(currentTab === 'dashboard') renderDashboard();
+  else if(currentTab === 'month') renderMonth();
+  else if(currentTab === 'units') renderUnits();
+  else if(currentTab === 'accounts') renderAccounts();
+  else if(currentTab === 'expenses') renderExpenses();
+  else if(currentTab === 'more') renderMore();
+}
+function renderAll(){ renderHeader(); renderCurrent(); }
+function renderHeader(){
+  $('#bName').textContent = state.settings.buildingName || 'صندوق ساختمان';
+  $('#bDate').textContent = jWeekday(new Date()) + ' ' + todayStr();
+  var dot = $('#syncDot');
+  if(dot){
+    var st = Sync.status;
+    dot.style.display = (st === 'off') ? 'none' : 'inline-block';
+    dot.style.background = st === 'on' ? '#4ade80' : (st === 'error' ? '#f87171' : '#fbbf24');
+    dot.title = st === 'on' ? 'همگام‌سازی فعال' : (st === 'error' ? 'خطای همگام‌سازی: ' + Sync.err : 'در حال اتصال...');
+  }
+}
+
+var _toastT = null;
+function toast(msg){
+  var t = $('#toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(_toastT);
+  _toastT = setTimeout(function(){ t.classList.remove('show'); }, 2600);
+}
+
+/* مودال عمومی (پایین‌شیت) */
+function openModal(html){
+  $('#modalSheet').innerHTML = html;
+  $('#modalRoot').classList.add('open');
+  initAmounts();
+}
+function closeModal(){
+  $('#modalRoot').classList.remove('open');
+  $('#modalSheet').innerHTML = '';
+}
+
+/* ---------- فرمت زنده مبلغ‌ها: جداکننده سه‌رقمی + معادل حروفی ---------- */
+function amountInputChanged(inp, silent){
+  var digits = toEnDigits(inp.value).replace(/[^0-9]/g, '');
+  var wordsEl = (inp.getAttribute('data-words') === '1') ? document.getElementById(inp.id + 'Words') : null;
+  if(!digits){
+    inp.value = '';
+    if(wordsEl) wordsEl.innerHTML = '';
+    return;
+  }
+  var n = +digits;
+  var formatted = group3(String(n));
+  if(inp.value !== formatted){
+    if(silent || !inp.selectionStart){
+      inp.value = formatted;
+    } else {
+      /* حفظ مکان‌نما بر اساس تعداد رقم‌های قبل از آن */
+      var caret = inp.selectionStart || 0;
+      var before = toEnDigits(inp.value.slice(0, caret)).replace(/[^0-9]/g, '').length;
+      inp.value = formatted;
+      var pos = 0, cnt = 0;
+      while(pos < formatted.length && cnt < before){
+        if(/[0-9]/.test(formatted.charAt(pos))) cnt++;
+        pos++;
+      }
+      try{ inp.setSelectionRange(pos, pos); }catch(err){}
+    }
+  }
+  if(wordsEl) wordsEl.innerHTML = 'معادل: <b>' + numToWords(n) + ' ' + (inp.getAttribute('data-unit') || 'تومان') + '</b>';
+}
+function initAmounts(){
+  var list = document.querySelectorAll('.amt-in');
+  for(var i = 0; i < list.length; i++) amountInputChanged(list[i], true);
+}
+document.addEventListener('input', function(e){
+  var t = e.target;
+  if(t && t.classList && t.classList.contains('amt-in')) amountInputChanged(t);
+});
+function modalHead(title){
+  return '<div class="sheet-head"><h3>' + title + '</h3>' +
+    '<button class="iconbtn" style="background:var(--card2);color:var(--muted)" onclick="closeModal()">' + ic('x') + '</button></div>';
+}
+/* کلیک روی پس‌زمینه = بستن */
+document.addEventListener('click', function(e){
+  if(e.target === $('#modalRoot')) closeModal();
+  if(e.target === $('#unitOverlay')) closeUnit();
+  if(e.target === $('#calRoot')) closeCalendar();
+});
+
+/* تم (روی هر گوشی جدا) */
+var _mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+function applyTheme(){
+  var t = (device && device.theme) || 'auto';
+  var dark = t === 'dark' || (t === 'auto' && _mq && _mq.matches);
+  document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+}
+if(_mq && _mq.addEventListener) _mq.addEventListener('change', function(){ if(device && device.theme === 'auto') applyTheme(); });

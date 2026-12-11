@@ -1,0 +1,202 @@
+
+/* ================= حساب‌های بانکی و صندوق ================= */
+function renderAccounts(){
+  var accs = activeAccounts();
+  var total = fundBalance();
+  var h = '<div class="stat" style="margin-bottom:12px"><div class="lbl">' + ic('wallet') + ' موجودی کل (همه حساب‌ها)</div>' +
+    '<div class="val num">' + money(total) + ' <span class="unit">تومان</span></div>' +
+    '<div class="small muted">موجودی اولیه + دریافت‌ها − هزینه‌ها − انتقال‌ها (به‌اضافه مقصد انتقال‌ها)</div></div>';
+
+  h += '<div class="card rowlist" style="margin-bottom:12px">';
+  if(!accs.length){
+    h += '<div class="empty">' + ic('bank') + '<div class="t">حسابی تعریف نشده</div></div>';
+  }
+  for(var i = 0; i < accs.length; i++){
+    var a = accs[i];
+    h += '<div class="rowitem" onclick="accTxModal(' + esc(JSON.stringify(a.id)) + ')">' +
+      '<span class="avat' + (a.kind === 'bank' ? '' : ' gray') + '">' + (a.kind === 'bank' ? ic('bank') : ic('wallet')) + '</span>' +
+      '<div class="grow"><div class="t1">' + esc(a.name) + (a.bank ? ' <span class="tiny muted">(' + esc(a.bank) + ')</span>' : '') + '</div>' +
+      '<div class="t2">' + (a.kind === 'bank' ? 'حساب بانکی' : 'صندوق نقدی') +
+      (a.iban ? ' · ' + esc(a.iban) : '') + '</div></div>' +
+      '<div class="side money ' + (accountBalance(a) < 0 ? 'neg' : '') + '">' + money(accountBalance(a)) + '</div></div>';
+  }
+  h += '</div>';
+
+  h += '<div class="fab-row">' +
+    '<button class="btn" onclick="transferModal()">' + ic('swap') + ' انتقال وجه</button>' +
+    (canManage() ? '<button class="btn ghost" onclick="accountModal()">' + ic('plus') + ' حساب جدید</button>' : '') +
+    '</div>';
+
+  /* انتقال‌های اخیر */
+  var trs = state.transfers.slice().sort(function(a, b){ return (b.ts||0) - (a.ts||0); });
+  h += '<div class="sec-title"><h2>انتقال‌های بین حساب‌ها (' + pd(trs.length) + ')</h2></div>';
+  if(!trs.length){
+    h += '<div class="card"><div class="empty">' + ic('swap') + '<div class="t">انتقالی ثبت نشده</div></div></div>';
+  } else {
+    h += '<div class="card rowlist">';
+    for(var t = 0; t < Math.min(20, trs.length); t++){
+      var tr = trs[t];
+      h += '<div class="rowitem" onclick="transferModal(' + esc(JSON.stringify(tr.id)) + ')">' +
+        '<span class="avat" style="background:var(--info-soft);color:var(--info)">' + ic('swap') + '</span>' +
+        '<div class="grow"><div class="t1 num">' + money(tr.amount) + ' تومان</div>' +
+        '<div class="t2">از ' + esc(accountName(tr.fromId)) + ' به ' + esc(accountName(tr.toId)) +
+        ' · ' + fmtJDate(tr.y, tr.m, tr.d) + ((+tr.fee > 0) ? ' · کارمزد ' + money(tr.fee) : '') + '</div></div>' +
+        ic('chevL') + '</div>';
+    }
+    h += '</div>';
+  }
+  $('#tab-accounts').innerHTML = h;
+}
+
+/* --- فرم حساب --- */
+function accountModal(accId){
+  var a = null;
+  if(accId){
+    a = accountById(accId);
+    if(!a) return;
+  }
+  var h = modalHead(a ? 'ویرایش حساب' : 'حساب جدید') +
+    '<div class="field"><label>نام حساب</label><input class="inp" id="aName" value="' + esc(a ? a.name : '') + '" placeholder="مثلاً جاری ملت / صندوق نقدی"></div>' +
+    '<div class="frow">' +
+    '<div class="field"><label>بانک (اختیاری)</label><input class="inp" id="aBank" value="' + esc(a ? a.bank : '') + '"></div>' +
+    '<div class="field"><label>نوع</label><select class="inp" id="aKind">' +
+    '<option value="bank"' + (a && a.kind === 'bank' ? ' selected' : '') + '>حساب بانکی</option>' +
+    '<option value="cash"' + (a && a.kind === 'cash' ? ' selected' : '') + '>صندوق نقدی</option></select></div></div>' +
+    '<div class="field"><label>موجودی اولیه (تومان)</label><input class="inp num amt-in" id="aOpening" inputmode="decimal" data-words="1" value="' + (a && a.opening ? group3(String(a.opening)) : '') + '"><div class="inwords" id="aOpeningWords"></div></div>' +
+    '<div class="field"><label>شماره کارت / شبا (اختیاری)</label><input class="inp num" id="aIban" value="' + esc(a ? (a.iban || '') : '') + '" placeholder="IR..."></div>' +
+    '<div class="field"><label>یادداشت</label><input class="inp" id="aNote" value="' + esc(a ? a.note : '') + '"></div>' +
+    (a && canManage() ? '<button class="btn red block" style="margin-bottom:8px" onclick="deleteAccount(\'' + a.id + '\')">' + ic('trash') + ' حذف حساب</button>' : '') +
+    '<button class="btn block" onclick="saveAccount(' + esc(JSON.stringify(a ? a.id : null)) + ')">' + ic('check') + ' ذخیره</button>';
+  openModal(h);
+}
+function saveAccount(accId){
+  var name = $('#aName').value.trim();
+  if(!name){ toast('نام حساب را وارد کنید'); return; }
+  var rec = null;
+  if(accId){
+    rec = accountById(accId);
+  } else {
+    rec = { id:uid(), ts:Date.now() };
+    state.accounts.push(rec);
+  }
+  rec.name = name;
+  rec.bank = $('#aBank').value.trim();
+  rec.kind = $('#aKind').value;
+  rec.opening = parseNum($('#aOpening').value);
+  rec.iban = toEnDigits($('#aIban').value.trim());
+  rec.note = $('#aNote').value.trim();
+  rec.ts = Date.now();
+  save(); closeModal(); toast('حساب ذخیره شد ✓'); renderAll();
+}
+function deleteAccount(accId){
+  if(!canManage()) return;
+  if(accountHasTx(accId)){ toast('این حساب تراکنش دارد و قابل حذف نیست'); return; }
+  if(!confirm('این حساب حذف شود؟')) return;
+  state.accounts = state.accounts.filter(function(a){ return a.id !== accId; });
+  markDeleted('accounts', accId);
+  save(); closeModal(); toast('حساب حذف شد'); renderAll();
+}
+
+/* --- انتقال وجه بین حساب‌ها --- */
+function transferModal(trId){
+  var tr = null;
+  if(trId){
+    for(var i = 0; i < state.transfers.length; i++) if(state.transfers[i].id === trId) tr = state.transfers[i];
+    if(!tr) return;
+  }
+  var t = jToday();
+  var accs = activeAccounts();
+  var opts = '';
+  for(var j = 0; j < accs.length; j++){
+    opts += '<option value="' + accs[j].id + '"' + (tr && tr.fromId === accs[j].id ? ' selected' : '') + '>' + esc(accs[j].name) + '</option>';
+  }
+  var opts2 = '';
+  for(var w = 0; w < accs.length; w++){
+    opts2 += '<option value="' + accs[w].id + '"' + (tr ? (tr.toId === accs[w].id ? ' selected' : '') : (w === Math.min(1, accs.length-1) ? ' selected' : '')) + '>' + esc(accs[w].name) + '</option>';
+  }
+  if(accs.length < 2){
+    openModal(modalHead('انتقال وجه') + '<div class="empty">' + ic('bank') +
+      '<div class="t">حداقل دو حساب لازم است</div><div class="s">اول یک حساب بانکی دیگر تعریف کنید</div>' +
+      '<button class="btn block" style="margin-top:10px" onclick="closeModal();accountModal()">افزودن حساب</button></div>');
+    return;
+  }
+  var h = modalHead(tr ? 'ویرایش انتقال' : 'انتقال وجه بین حساب‌ها') +
+    '<div class="field"><label>از حساب</label><select class="inp" id="tFrom">' + opts + '</select></div>' +
+    '<div class="field"><label>به حساب</label><select class="inp" id="tTo">' + opts2 + '</select></div>' +
+    '<div class="frow">' +
+    '<div class="field"><label>مبلغ (تومان)</label><input class="inp num amt-in" id="tAmount" inputmode="decimal" data-words="1" value="' + (tr ? group3(String(tr.amount)) : '') + '"><div class="inwords" id="tAmountWords"></div></div>' +
+    '<div class="field"><label>کارمزد بانکی</label><input class="inp num amt-in" id="tFee" inputmode="decimal" data-words="1" value="' + (tr && tr.fee ? group3(String(tr.fee)) : '') + '" placeholder="۰"><div class="inwords" id="tFeeWords"></div></div></div>' +
+    dateSelectsHtml('t', tr ? tr.y : t.jy, tr ? tr.m : t.jm, tr ? tr.d : t.jd) +
+    '<div class="field"><label>یادداشت (اختیاری)</label><input class="inp" id="tNote" value="' + esc(tr ? tr.note : '') + '" placeholder="مثلاً برداشت نقدی از بانک"></div>' +
+    (tr && canManage() ? '<button class="btn red block" style="margin-bottom:8px" onclick="deleteTransfer(\'' + tr.id + '\')">' + ic('trash') + ' حذف انتقال</button>' : '') +
+    '<button class="btn block" onclick="saveTransfer(' + esc(JSON.stringify(tr ? tr.id : null)) + ')">' + ic('check') + ' ذخیره</button>' +
+    '<div class="tiny muted" style="margin-top:8px">کارمزد از حساب مبدأ کسر می‌شود و در گزارش هزینه‌های ماه به‌عنوان «کارمزد انتقال» لحاظ می‌گردد.</div>';
+  openModal(h);
+}
+function saveTransfer(trId){
+  var fromId = $('#tFrom').value, toId = $('#tTo').value;
+  if(fromId === toId){ toast('حساب مبدأ و مقصد نباید یکی باشد'); return; }
+  var amount = parseNum($('#tAmount').value);
+  if(amount <= 0){ toast('مبلغ را وارد کنید'); return; }
+  var fee = Math.max(0, parseNum($('#tFee').value));
+  var dt = readDate('t');
+  var rec = {
+    id: trId || uid(),
+    fromId: fromId, toId: toId,
+    amount: amount, fee: fee,
+    y: dt.y, m: dt.m, d: dt.d,
+    note: $('#tNote').value.trim(),
+    ts: Date.now()
+  };
+  if(trId){
+    for(var i = 0; i < state.transfers.length; i++) if(state.transfers[i].id === trId) state.transfers[i] = rec;
+  } else {
+    state.transfers.push(rec);
+  }
+  save(); closeModal(); toast('انتقال ثبت شد ✓'); renderAll();
+}
+function deleteTransfer(trId){
+  if(!canManage()) return;
+  if(!confirm('این انتقال حذف شود؟')) return;
+  state.transfers = state.transfers.filter(function(t){ return t.id !== trId; });
+  markDeleted('transfers', trId);
+  save(); closeModal(); toast('انتقال حذف شد'); renderAll();
+}
+
+/* --- گردش حساب --- */
+function accTxModal(accId){
+  var a = accountById(accId);
+  if(!a) return;
+  var items = [];
+  var i;
+  for(i = 0; i < state.payments.length; i++){
+    var p = state.payments[i];
+    if(p.accountId === accId) items.push({ ym:(p.y*12+p.m), d:p.d, ts:p.ts, plus:p.amount, desc:'دریافت از ' + esc(unitById(p.unitId) ? unitName(unitById(p.unitId)) : 'واحد'), sub:receiptPurposeText(p) });
+  }
+  for(i = 0; i < state.expenses.length; i++){
+    var e = state.expenses[i];
+    if(e.accountId === accId) items.push({ ym:(e.y*12+e.m), d:e.d, ts:e.ts, minus:e.amount, desc:esc(e.title), sub:catById(e.cat).name });
+  }
+  for(i = 0; i < state.transfers.length; i++){
+    var tr = state.transfers[i];
+    if(tr.fromId === accId) items.push({ ym:(tr.y*12+tr.m), d:tr.d, ts:tr.ts, minus:(+tr.amount||0)+(+tr.fee||0), desc:'انتقال به ' + esc(accountName(tr.toId)), sub:(+tr.fee > 0 ? 'شامل کارمزد ' + money(tr.fee) : 'انتقال وجه') });
+    if(tr.toId === accId) items.push({ ym:(tr.y*12+tr.m), d:tr.d, ts:tr.ts, plus:+tr.amount||0, desc:'انتقال از ' + esc(accountName(tr.fromId)), sub:'انتقال وجه' });
+  }
+  items.sort(function(x, y){ return (x.ym - y.ym) || (x.d - y.d) || (x.ts - y.ts); });
+  var run = +a.opening || 0;
+  var rows = '<tr class="tot"><td colspan="3">موجودی اولیه</td><td class="lft num">' + money(a.opening) + '</td></tr>';
+  for(var k = 0; k < items.length; k++){
+    var it = items[k];
+    run += (it.plus || 0) - (it.minus || 0);
+    rows += '<tr><td>' + fmtJDate(jyOf(it.ym), jmOf(it.ym), it.d) + '</td>' +
+      '<td><div class="led-desc">' + it.desc + '</div><div class="led-reason">' + (it.sub || '') + '</div></td>' +
+      '<td class="lft num">' + ((it.plus ? '<span class="pos">+' + money(it.plus) + '</span>' : '') + (it.minus ? '<span class="neg">−' + money(it.minus) + '</span>' : '')) + '</td>' +
+      '<td class="lft num' + (run < 0 ? ' neg' : '') + '">' + money(run) + '</td></tr>';
+  }
+  if(items.length === 0) rows += '<tr><td colspan="4" class="muted" style="text-align:center">گردشی ثبت نشده</td></tr>';
+  openModal(modalHead('گردش حساب: ' + esc(a.name)) +
+    '<div style="overflow-x:auto;max-height:60vh"><table class="tbl"><thead><tr><th>تاریخ</th><th>شرح</th><th class="lft">مبلغ</th><th class="lft">مانده</th></tr></thead><tbody>' +
+    rows + '</tbody><tfoot><tr><td colspan="3">موجودی فعلی</td><td class="lft num">' + money(accountBalance(a)) + '</td></tr></tfoot></table></div>');
+}
+function jyOf(ym){ return Math.floor(ym / 12); }
+function jmOf(ym){ return ym - jyOf(ym) * 12; }
