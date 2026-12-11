@@ -90,6 +90,10 @@ create policy "public update" on bf_sync for update using (true);
 
 ### راه ۱: GitHub Pages (پیشنهادی — رایگان و پایدار)
 
+✅ **این پروژه همین الان منتشر شده است:** [https://rezaiarash1-commits.github.io/sandoogh/](https://rezaiarash1-commits.github.io/sandoogh/)
+
+برای آپدیت‌های بعدی فقط کافی است تغییرات را commit و push کنید؛ Pages خودکار بیلد می‌شود. (روش دستی اگر خواستید از صفر روی حساب دیگری برانید:)
+
 1. یک حساب رایگان در [github.com](https://github.com) بسازید (اگر ندارید).
 2. وارد سایت شوید و روی علامت **+** بالا → **New repository** کلیک کنید. نام دلخواه مثلاً `sandoogh` بگذارید، گزینه **Public** را انتخاب و **Create repository** بزنید.
 3. در صفحه بازشده روی لینک **uploading an existing file** کلیک کنید.
@@ -132,7 +136,7 @@ create policy "public update" on bf_sync for update using (true);
 ### راه ۱: شورتکات دسکتاپ (آماده است)
 
 - فایل `Sandoogh.bat` را اجرا کنید (یا از آن شورتکات بسازید) — نسخه آفلاین: داده‌ها در پوشه `.sandogh-profile` کنار برنامه.
-- اگر برنامه را روی هاست منتشر کردید، از `Sandoogh-Online.bat` استفاده کنید: آدرس داخلش را با آدرس GitHub Pages خودتان عوض کنید — این نسخه **همان اپِ گوشی شماست** و برای همگام‌سازی خودکار دو دستگاه بهترین حالت است.
+- `Sandoogh-Online.bat` هم آماده است و نسخه **آنلاین همین پروژه** را باز می‌کند: `https://rezaiarash1-commits.github.io/sandoogh/` — این نسخه **همان اپِ گوشی شماست** و برای همگام‌سازی خودکار دو دستگاه بهترین حالت است.
 
 شورتکات **«صندوق ساختمان»** روی دسکتاپ ساخته شده — دابل‌کلیک کنید تا برنامه در یک **پنجره اپ مستقل** (بدون نوار آدرس مرورگر) باز شود. اگر شورتکات را جابه‌جا یا پاک کردید، کافی است روی فایل `Sandoogh.bat` در پوشه برنامه راست‌کلیک → **Show more options → Send to → Desktop (create shortcut)**.
 

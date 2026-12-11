@@ -9,7 +9,7 @@ rem  هر دو دستگاه «یک اپ» با همگام‌سازی خودکا�
 rem  داده‌ها در پوشه .sandogh-online کنار همین فایل ذخیره می‌شود.
 rem ============================================================
 setlocal
-set "APPURL=https://ADRESS-INJA.github.io/sandoogh/"
+set "APPURL=https://rezaiarash1-commits.github.io/sandoogh/"
 set "PROF=%~dp0.sandogh-online"
 
 set "EDGE1=%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe"
