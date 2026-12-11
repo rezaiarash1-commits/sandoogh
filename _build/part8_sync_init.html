@@ -292,6 +292,7 @@ function initApp(){
   showTab('dashboard');
   showWelcome();
   Sync.init();
+  scheduleBackupJobs();
 }
 /* ثبت Service Worker برای نصب و کار آفلاین */
 if('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')){

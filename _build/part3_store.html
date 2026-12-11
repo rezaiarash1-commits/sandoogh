@@ -8,6 +8,7 @@ var device = null;
 /* تنظیمات روی هر گوشی (همگام نمی‌شود) */
 function defaultDevice(){
   return { theme:'auto', role:'manager', welcomed:false, lastBackup:null,
+    autoBackup:'weekly', lastAutoBackupDay:null,
     sync:{ method:'google', url:'', pass:'', room:'', anonKey:'', enabled:false } };
 }
 function loadDevice(){
@@ -120,12 +121,23 @@ function save(){
     toast('خطا در ذخیره‌سازی! حافظه پر است.');
   }
   if(Sync && Sync.cfg && Sync.cfg().enabled) Sync.pushSoon();
+  scheduleBackupJobs();
 }
 function saveLocalOnly(){
   try{
     state.savedAt = Date.now();
     localStorage.setItem(STORE_KEY, JSON.stringify(state));
   }catch(e){}
+}
+/* پشتیبان‌گیری خودکار و رونوشت روزانه (تعریف در بخش پشتیبان‌گیری) — با تاخیر تا کار جاری مزاحم نشود */
+var _bkT = null;
+function scheduleBackupJobs(){
+  if(_bkT) return;
+  _bkT = setTimeout(function(){
+    _bkT = null;
+    try{ if(typeof dailySnapshot === 'function') dailySnapshot(); }catch(e){}
+    try{ if(typeof maybeAutoBackup === 'function') maybeAutoBackup(); }catch(e){}
+  }, 2500);
 }
 
 /* ================= دسترسی بر اساس نقش ================= */

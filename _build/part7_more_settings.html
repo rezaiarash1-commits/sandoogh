@@ -68,14 +68,39 @@ function renderMore(){
     var jb = toJ(new Date(device.lastBackup));
     lb = fmtJDate(jb.jy, jb.jm, jb.jd);
   }
+  var abv = device.autoBackup || 'weekly';
+  function abBtn(v, txt){
+    return '<button type="button" class="' + (abv === v ? 'sel' : '') + '" data-v="' + v + '" onclick="setAutoBackup(\'' + v + '\')">' + txt + '</button>';
+  }
+  var snaps = [];
+  try{ snaps = JSON.parse(localStorage.getItem(SNAPS_KEY) || '[]'); }catch(e){}
+  var snapHtml = '';
+  if(canManage() && snaps.length){
+    snapHtml = '<div class="small" style="margin:14px 0 6px"><b>' + ic('save') + ' رونوشت‌های اضطراری داخل خود دستگاه</b></div>' +
+      '<div class="rowlist" style="border:1px solid var(--line);border-radius:12px;overflow:hidden">';
+    for(var si = 0; si < snaps.length; si++){
+      snapHtml += '<div class="rowitem" style="cursor:default">' +
+        '<span class="avat gray"><b class="num">' + pd(snaps[si].day.slice(8,10)) + '</b></span>' +
+        '<div class="grow"><div class="t1 num">' + pd(snaps[si].day) + '</div>' +
+        '<div class="t2">رونوشت شروع روز — وضعیت داده‌ها تا آخر روز قبل</div></div>' +
+        '<button class="btn sm ghost" onclick="restoreSnapshot(' + si + ')">بازیابی</button></div>';
+    }
+    snapHtml += '</div><div class="tiny muted" style="margin-top:6px">اگر اشتباهاً داده‌ای خراب یا پاک شد، می‌توانید وضعیت یکی از روزهای قبل را برگردانید (۷ روز اخیر).</div>';
+  }
   h += '<div class="card"><h3>' + ic('save') + ' پشتیبان‌گیری</h3>' +
-    '<div class="small muted" style="margin-bottom:10px">آخرین پشتیبان این گوشی: <b>' + lb + '</b></div>' +
-    '<div style="display:flex;flex-direction:column;gap:8px">' +
+    '<div class="small muted" style="margin-bottom:10px">آخرین پشتیبان این دستگاه: <b>' + lb + '</b>' +
+    (device.lastAutoBackupDay ? ' · آخرین خودکار: <b class="num">' + pd(device.lastAutoBackupDay) + '</b>' : '') + '</div>' +
+    '<div class="small" style="margin-bottom:6px"><b>پشتیبان‌گیری خودکار</b> — فایل تاریخ‌دار در پوشه <b>Downloads</b> دستگاه (حافظه دائمی):</div>' +
+    '<div class="seg" id="abSeg">' +
+    abBtn('off','خاموش') + abBtn('daily','روزانه') + abBtn('weekly','هفتگی') + abBtn('monthly','ماهانه') +
+    '</div>' +
+    '<div style="display:flex;flex-direction:column;gap:8px;margin-top:12px">' +
     '<button class="btn" onclick="backupNow()">' + ic('down') + ' دانلود فایل پشتیبان</button>' +
     '<button class="btn gray" onclick="mergeFromFile()">' + ic('up') + ' ادغام با فایل پشتیبان (روش دو نفره بدون سرور)</button>' +
     (canManage() ? '<button class="btn gray" onclick="restoreBackup()">' + ic('up') + ' بازیابی کامل از فایل (جایگزینی)</button>' : '') +
     '</div>' +
-    '<div class="tiny muted" style="margin-top:8px">برای اشتراک بدون اینترنت: هر نفر پشتیبان بگیرد و برای دیگری بفرستد؛ طرف مقابل «ادغام» را بزند. هیچ داده‌ای از بین نمی‌رود.</div></div>';
+    '<div class="tiny muted" style="margin-top:8px">در اندروید بار اول Chrome اجازه دانلود می‌خواهد — «Allow» بزنید. فایل‌های <b class="num">backup-sandoogh-*</b> را چند ماه در همان پوشه نگه دارید؛ حتی اگر اپ پاک و دوباره نصب شود، با «بازیابی کامل از فایل» همه‌چیز برمی‌گردد.</div>' +
+    snapHtml + '</div>';
 
   /* ---- همگام‌سازی دو نفره ---- */
   h += buildSyncCard();
@@ -290,6 +315,68 @@ function restoreBackup(){
     r.readAsText(f);
   };
   inp.click();
+}
+
+/* --- پشتیبان‌گیری خودکار --- */
+var SNAPS_KEY = 'blockFundSnaps.v1';
+function dayKeyOf(j){
+  return j.jy + '-' + (j.jm < 10 ? '0' : '') + j.jm + '-' + (j.jd < 10 ? '0' : '') + j.jd;
+}
+/* رونوشت روزانه: وضعیت «شروع هر روز» تا ۷ روز داخل خود دستگاه نگه داشته می‌شود */
+function dailySnapshot(){
+  var day = dayKeyOf(jToday());
+  var snaps = [];
+  try{ snaps = JSON.parse(localStorage.getItem(SNAPS_KEY) || '[]'); }catch(e){ snaps = []; }
+  if(snaps.length && snaps[0].day === day) return;
+  snaps.unshift({ day: day, ts: Date.now(), data: state });
+  if(snaps.length > 7) snaps.length = 7;
+  try{
+    localStorage.setItem(SNAPS_KEY, JSON.stringify(snaps));
+  }catch(e){
+    /* اگر حافظه پر شد: فقط ۳ رونوشت اخیر را نگه دار و دوباره تلاش کن */
+    try{
+      snaps = snaps.slice(0, 3);
+      localStorage.setItem(SNAPS_KEY, JSON.stringify(snaps));
+    }catch(e2){}
+  }
+}
+/* فایل پشتیبان تاریخ‌دار بر اساس تنظیم (خاموش/روزانه/هفتگی/ماهانه) در Downloads دستگاه */
+function maybeAutoBackup(){
+  var mode = device.autoBackup || 'weekly';
+  if(!mode || mode === 'off') return;
+  var t = jToday();
+  var day = dayKeyOf(t);
+  var per;
+  if(mode === 'daily') per = day;
+  else if(mode === 'monthly') per = mKey(t.jy, t.jm);
+  else per = 'w' + Math.floor(Date.now() / (7 * 864e5));
+  if(device.lastAutoBackupPeriod === per) return;
+  try{
+    downloadFile('backup-sandoogh-auto-' + per + '.json', JSON.stringify(state, null, 1), 'application/json');
+    device.lastAutoBackupPeriod = per;
+    device.lastAutoBackupDay = day;
+    saveDevice();
+    toast('پشتیبان خودکار در Downloads ذخیره شد ✓');
+  }catch(e){}
+}
+function setAutoBackup(v){
+  device.autoBackup = v;
+  saveDevice();
+  toast(v === 'off' ? 'پشتیبان‌گیری خودکار خاموش شد' : 'پشتیبان‌گیری خودکار: هر ' + (v === 'daily' ? 'روز' : v === 'weekly' ? 'هفته' : 'ماه'));
+  renderCurrent();
+}
+function restoreSnapshot(i){
+  if(!canManage()) return;
+  var snaps = [];
+  try{ snaps = JSON.parse(localStorage.getItem(SNAPS_KEY) || '[]'); }catch(e){}
+  var s = snaps[i];
+  if(!s || !s.data || !s.data.units || !s.data.settings) return;
+  if(!confirm('وضعیت روز ' + s.day + ' جایگزین داده‌های فعلی شود؟')) return;
+  state = JSON.parse(JSON.stringify(s.data));
+  migrateState();
+  save();
+  applyTheme(); renderHeader(); ensureAllMonths(); renderAll();
+  toast('رونوشت روز ' + s.day + ' بازیابی شد ✓');
 }
 
 /* --- تنظیمات --- */
