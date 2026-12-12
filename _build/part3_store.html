@@ -416,12 +416,13 @@ function totalDebt(){
   for(var i = 0; i < us.length; i++){ var b = unitBalance(us[i]); if(b > 0) s += b; }
   return s;
 }
+/* واحدهای مشمول آب‌بها و سهم‌ها: فعال و غیرخالی */
+function billableUnits(){
+  var a = activeUnits(), r = [];
+  for(var i = 0; i < a.length; i++) if(a[i].tenancy !== 'empty') r.push(a[i]);
+  return r;
+}
 function expShare(exp, u){
-  if(exp.split === 'area'){
-    var tot = 0, us = activeUnits();
-    for(var i = 0; i < us.length; i++) tot += (+us[i].area || 0);
-    return tot > 0 ? exp.amount * (+u.area||0) / tot : 0;
-  }
   if(exp.split === 'units'){
     var ids = exp.unitIds || [];
     return ids.indexOf(u.id) >= 0 ? exp.amount / Math.max(1, ids.length) : 0;
@@ -429,7 +430,6 @@ function expShare(exp, u){
   return exp.amount / Math.max(1, activeUnits().length);
 }
 function splitLabel(exp){
-  if(exp.split === 'area') return 'تقسیم بر اساس متراژ';
   if(exp.split === 'units') return 'تقسیم بین ' + pd((exp.unitIds||[]).length) + ' واحد مشخص';
   return 'تقسیم متساوی بین ' + pd(activeUnits().length) + ' واحد';
 }

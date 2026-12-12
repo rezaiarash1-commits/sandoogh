@@ -6,14 +6,16 @@ function renderUnits(){
   var us = state.units.filter(function(u){
     if(u.active === false) return false;
     if(!query) return true;
-    return (String(u.no).indexOf(query) >= 0) || (toEnDigits(u.label || '').indexOf(query) >= 0) || (toEnDigits(u.phone || '').indexOf(query) >= 0) || (toEnDigits(u.cards || '').indexOf(query) >= 0);
+    return (String(u.no).indexOf(query) >= 0) || (toEnDigits(u.label || '').indexOf(query) >= 0) || (toEnDigits(u.phone || '').indexOf(query) >= 0) || (toEnDigits(u.cards || '').indexOf(query) >= 0) || (toEnDigits(u.carPlate || '').indexOf(query) >= 0) || (toEnDigits(u.carType || '').indexOf(query) >= 0);
   }).sort(function(a, b){ return a.no - b.no; });
 
   var h = '<div class="searchbox">' + ic('search') +
     '<input id="unitSearchInp" placeholder="جستجوی شماره، نام، تلفن یا کارت بانکی..." value="' + esc(_ui.unitSearch) + '" oninput="_ui.unitSearch=this.value;refreshUnitSearch()"></div>';
 
   h += '<div class="sec-title"><h2>واحدهای فعال (' + pd(activeUnits().length) + ')</h2>' +
-    '<button class="btn sm ghost" onclick="unitModal()">' + ic('plus') + ' افزودن</button></div>';
+    '<span style="display:flex;gap:6px">' +
+    '<button class="btn sm ghost" onclick="copyPlates()">' + ic('copy') + ' پلاک‌ها</button>' +
+    '<button class="btn sm ghost" onclick="unitModal()">' + ic('plus') + ' افزودن</button></span></div>';
 
   if(!us.length){
     h += '<div class="card"><div class="empty">' + ic('search') + '<div class="t">موردی یافت نشد</div></div></div>';
@@ -26,13 +28,19 @@ function renderUnits(){
       if(bal > 100){ btxt = 'بدهی'; bcls = 'b-danger'; }
       else if(bal < -100){ btxt = 'بستانکار'; bcls = 'b-info'; }
       else { btxt = 'تسویه'; bcls = 'b-ok'; }
-      var sub = pd(u.area) + ' متر · ' + pd(u.persons || 1) + ' نفر';
-      if(u.parking) sub += ' · پارکینگ ' + esc(u.parking);
-      if(u.storage) sub += ' · انباری ' + esc(u.storage);
-      if(u.tenancy === 'tenant') sub += ' · مستأجر';
+      var sub;
+      if(u.tenancy === 'empty'){
+        sub = 'خالی' + (u.ownerName ? ' · مالک: ' + esc(u.ownerName) : ' · مالک نامشخص');
+      } else {
+        sub = (u.tenancy === 'tenant' ? 'مستأجر' : 'مالک ساکن') + ' · ' + pd(u.persons || 1) + ' نفر';
+        if(u.carPlate) sub += ' · ' + esc(u.carPlate);
+        if(u.parking) sub += ' · پارکینگ ' + esc(u.parking);
+        if(u.storage) sub += ' · انباری ' + esc(u.storage);
+      }
+      var lbl = u.label || ('واحد ' + pd(u.no));
       h += '<div class="rowitem" onclick="openUnit(' + esc(JSON.stringify(u.id)) + ')">' +
         '<span class="avat' + (bal > 100 ? ' danger' : '') + '">' + pd(u.no) + '</span>' +
-        '<div class="grow"><div class="t1">' + esc(u.label || ('واحد ' + pd(u.no))) + '</div>' +
+        '<div class="grow"><div class="t1">' + esc(lbl) + (u.tenancy === 'empty' ? ' <span class="badge b-mut">خالی</span>' : '') + '</div>' +
         '<div class="t2">' + sub + '</div></div>' +
         '<div class="side"><div class="money ' + (bal > 100 ? 'neg' : (bal < -100 ? 'neu' : 'pos')) + '">' + money(bal) + '</div>' +
         '<div style="text-align:left;margin-top:3px"><span class="badge ' + bcls + '">' + btxt + '</span></div></div>' +
@@ -55,6 +63,26 @@ function renderUnits(){
     h += '</div>';
   }
   $('#tab-units').innerHTML = h;
+}
+/* کپی فهرست پلاک‌ها برای به‌روزرسانی پلاک‌خوان */
+function copyPlates(){
+  var lines = [], us = state.units.slice().sort(function(a, b){ return a.no - b.no; });
+  for(var i = 0; i < us.length; i++){
+    var u = us[i];
+    if(u.active === false || !u.carPlate) continue;
+    lines.push('واحد ' + pd(u.no) + ' — ' + (u.carType || 'خودرو') + ' — پلاک ' + u.carPlate);
+  }
+  if(!lines.length){ toast('هیچ پلاکی ثبت نشده است'); return; }
+  var txt = lines.join('\n');
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(txt).then(function(){ toast(pd(lines.length) + ' پلاک کپی شد ✓'); }, function(){ fallbackCopyPlates(txt); });
+  } else fallbackCopyPlates(txt);
+}
+function fallbackCopyPlates(txt){
+  var ta = document.createElement('textarea');
+  ta.value = txt; document.body.appendChild(ta); ta.select();
+  try{ document.execCommand('copy'); toast('پلاک‌ها کپی شد ✓'); }catch(e){ toast('کپی نشد — دستی انتخاب کنید'); }
+  ta.remove();
 }
 function refreshUnitSearch(){
   var inp = $('#unitSearchInp');
@@ -92,8 +120,8 @@ function renderUnitSheet(){
     '<div class="small muted">' + (bal > 100 ? 'بدهی به صندوق' : (bal < -100 ? 'بستانکاری از صندوق' : 'تسویه‌شده')) + '</div></div>';
 
   /* پروفایل — کارت بازطراحی‌شده */
-  var curRes = (u.tenancy === 'tenant') ? (u.tenantName || u.label || '—') : (u.label || '—');
-  var tenTxt = u.tenancy === 'tenant' ? 'مستأجر' : 'مالک ساکن';
+  var curRes = (u.tenancy === 'tenant') ? (u.tenantName || u.label || '—') : (u.tenancy === 'empty' ? '—' : (u.label || '—'));
+  var tenTxt = u.tenancy === 'tenant' ? 'مستأجر' : (u.tenancy === 'empty' ? 'خالی' : 'مالک ساکن');
   var tenRange = '';
   if(u.tenancy === 'tenant'){
     if(u.tenStart) tenRange += 'از ' + fmtJDate(u.tenStart.y, u.tenStart.m, u.tenStart.d || 1);
@@ -111,14 +139,16 @@ function renderUnitSheet(){
     '</div>' +
     '<div class="prof-grid">' +
     pcellHtml('مالک', esc(ownerNm)) +
+    (u.ownerPhone ? pcellHtml('تلفن مالک', '<a href="tel:' + toEnDigits(u.ownerPhone) + '" style="text-decoration:none;color:inherit">' + pd(toEnDigits(u.ownerPhone)) + '</a>') : '') +
     pcellHtml('ساکن', esc(curRes)) +
     pcellHtml('وضعیت', tenTxt) +
-    pcellHtml('متراژ', pd(u.area) + ' متر') +
-    pcellHtml('نفرات', pd(u.persons || 1) + ' نفر') +
+    pcellHtml('نفرات', (u.tenancy === 'empty' ? '—' : pd(u.persons || 1) + ' نفر')) +
+    pcellHtml('خودرو', u.carType ? esc(u.carType) : '—') +
+    pcellHtml('پلاک', u.carPlate ? esc(u.carPlate) : '—') +
     pcellHtml('پارکینگ', u.parking ? esc(u.parking) : '—') +
     pcellHtml('انباری', u.storage ? esc(u.storage) : '—') +
     pcellHtml('کارت بانکی', cardsShort(u)) +
-    pcellHtml('تماس', u.phone ? pd(toEnDigits(u.phone)) : '—') +
+    pcellHtml('تماس ساکن', u.phone ? pd(toEnDigits(u.phone)) : '—') +
     pcellHtml('شارژ ماهانه', u.chargeOverride != null ? money(u.chargeOverride) + ' <span class="tiny muted">(اختصاصی)</span>' : 'پیش‌فرض ساختمان') +
     '</div>' +
     (ownNote ? '<div class="prof-note">' + ic('bank') + ' ' + ownNote + '</div>' : '') +
@@ -129,7 +159,8 @@ function renderUnitSheet(){
     '<div class="frow" style="margin-top:11px;flex-wrap:wrap">' +
     '<button class="btn sm ghost" style="flex:1 1 45%" onclick="changeResidentModal(' + esc(JSON.stringify(u.id)) + ')">' + ic('swap') + ' تغییر ساکن</button>' +
     '<button class="btn sm ghost" style="flex:1 1 45%" onclick="changeOwnerModal(' + esc(JSON.stringify(u.id)) + ')">' + ic('bank') + ' تغییر مالک</button>' +
-    (u.phone ? '<a class="btn sm ghost" style="flex:1 1 45%;text-decoration:none;justify-content:center" href="tel:' + toEnDigits(u.phone) + '">' + ic('phone') + ' تماس</a>' : '') +
+    (u.phone ? '<a class="btn sm ghost" style="flex:1 1 45%;text-decoration:none;justify-content:center" href="tel:' + toEnDigits(u.phone) + '">' + ic('phone') + ' تماس ساکن</a>' : '') +
+    (u.ownerPhone ? '<a class="btn sm ghost" style="flex:1 1 45%;text-decoration:none;justify-content:center" href="tel:' + toEnDigits(u.ownerPhone) + '">' + ic('phone') + ' تماس مالک</a>' : '') +
     '</div></div>';
   h += prof;
 
@@ -1018,29 +1049,32 @@ function changeResidentModal(unitId){
     '<div class="card small muted" style="margin-bottom:12px">با ثبت تغییر، دوره سکونت قبلی بسته و در «سابقه ساکنین» نگه‌داری می‌شود. بدهی و تراز واحد چسبیده به واحد است و تغییری نمی‌کند؛ فقط گزارش‌ها نشان می‌دهند هر ردیف در دوره کدام ساکن بوده.</div>' +
     '<div class="field"><label>نام ساکن قبلی</label><input class="inp" id="crOldName" value="' + esc(curName) + '" placeholder="نام ساکن فعلی"></div>' +
     dateSelectsHtml('ce', endDef.y, endDef.m, endDef.d, 'تاریخ پایان سکونت قبلی') +
-    '<div class="field"><label>نام ساکن جدید</label><input class="inp" id="crNewName" placeholder="نام ساکن یا مالک جدید"></div>' +
-    '<div class="field"><label>وضعیت ساکن جدید</label><div class="seg" id="crTenSeg">' +
-    '<button type="button" class="sel" data-v="owner" onclick="crSetTenancy(false)">مالک ساکن</button>' +
-    '<button type="button" data-v="tenant" onclick="crSetTenancy(true)">مستأجر</button></div></div>' +
+    '<div class="field"><label>وضعیت جدید واحد</label><div class="seg" id="crTenSeg">' +
+    '<button type="button" class="sel" data-v="owner" onclick="crSetMode(\'owner\')">مالک ساکن جدید</button>' +
+    '<button type="button" data-v="tenant" onclick="crSetMode(\'tenant\')">مستأجر جدید</button>' +
+    '<button type="button" data-v="empty" onclick="crSetMode(\'empty\')">خالی شد</button></div></div>' +
+    '<div class="field" id="crNameBox"><label>نام ساکن جدید</label><input class="inp" id="crNewName" placeholder="نام ساکن یا مالک جدید"></div>' +
     '<div id="crTenBox" style="display:none">' +
     dateSelectsHtml('cs', t.jy, t.jm, t.jd, 'تاریخ شروع سکونت جدید') + '</div>' +
     '<button class="btn block" onclick="saveResidentChange()">' + ic('check') + ' ثبت تغییر ساکن</button>';
   openModal(h);
-  window._crTenancy = false;
+  window._crMode = 'owner';
 }
-function crSetTenancy(isTenant){
-  window._crTenancy = isTenant;
+function crSetMode(v){
+  window._crMode = v;
   $$('#crTenSeg button').forEach(function(b){
-    b.classList.toggle('sel', (b.getAttribute('data-v') === 'tenant') === isTenant);
+    b.classList.toggle('sel', b.getAttribute('data-v') === v);
   });
-  $('#crTenBox').style.display = isTenant ? 'block' : 'none';
+  $('#crNameBox').style.display = v === 'empty' ? 'none' : 'block';
+  $('#crTenBox').style.display = v === 'tenant' ? 'block' : 'none';
 }
 function saveResidentChange(){
   var u = unitById(_crUnit);
   if(!u) return;
   var oldName = $('#crOldName').value.trim();
   var newName = $('#crNewName').value.trim();
-  if(!newName){ toast('نام ساکن جدید را بنویسید'); return; }
+  var mode = window._crMode || 'owner';
+  if(mode !== 'empty' && !newName){ toast('نام ساکن جدید را بنویسید'); return; }
   var endDt = readDate('ce');
   /* بستن دوره قبلی و نگه‌داری در سابقه */
   if(!u.pastTenancies) u.pastTenancies = [];
@@ -1053,21 +1087,27 @@ function saveResidentChange(){
       ts: Date.now()
     });
   }
-  /* ساکن جدید */
-  u.tenancy = window._crTenancy ? 'tenant' : 'owner';
-  if(u.tenancy === 'tenant'){
+  /* وضعیت جدید */
+  u.tenancy = mode;
+  if(mode === 'tenant'){
     u.tenantName = newName;
     u.tenStart = readDate('cs');
     u.tenEnd = null;
+  } else if(mode === 'empty'){
+    u.tenantName = null;
+    u.tenStart = null;
+    u.tenEnd = null;
+    newName = u.ownerName || '';
   } else {
     u.tenantName = null;
     u.tenStart = null;
     u.tenEnd = null;
   }
-  if(!u.label || u.tenancy === 'owner') u.label = newName;
+  /* همیشه برچسب = ساکن جدید (برای خالی: نام مالک) */
+  u.label = newName;
   u.ts = Date.now(); /* برای merge همگام‌سازی */
   save(); closeModal();
-  toast('ساکن جدید ثبت شد ✓');
+  toast(mode === 'empty' ? 'واحد خالی ثبت شد ✓' : 'ساکن جدید ثبت شد ✓');
   renderAll(); if(openUnitId) renderUnitSheet();
 }
 

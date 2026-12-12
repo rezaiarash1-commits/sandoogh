@@ -169,12 +169,13 @@ function downloadFile(name, content, mime){
   setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 400);
 }
 function exportDebtsCSV(){
-  var rows = [['شماره واحد','نام ساکن','مالک','متراژ','نفرات','کارت بانکی','مانده‌حساب (تومان)','وضعیت']];
+  var rows = [['شماره واحد','نام ساکن','مالک','وضعیت سکونت','نفرات','پلاک خودرو','نوع خودرو','کارت بانکی','مانده‌حساب (تومان)','وضعیت']];
   var us = state.units.slice().sort(function(a, b){ return a.no - b.no; });
   for(var i = 0; i < us.length; i++){
     var u = us[i], b = unitBalance(u);
     if(u.active === false) continue;
-    rows.push([u.no, u.label, currentOwnerName(u), u.area, u.persons || 1, u.cards || '', b, b > 0 ? 'بدهکار' : b < 0 ? 'بستانکار' : 'تسویه']);
+    var st = u.tenancy === 'empty' ? 'خالی' : (u.tenancy === 'tenant' ? 'مستأجر' : 'مالک ساکن');
+    rows.push([u.no, u.label, currentOwnerName(u), st, u.tenancy === 'empty' ? 0 : (u.persons || 1), u.carPlate || '', u.carType || '', u.cards || '', b, b > 0 ? 'بدهکار' : b < 0 ? 'بستانکار' : 'تسویه']);
   }
   downloadFile('bedehi-vahedha.csv', rows.map(function(r){ return r.map(csvCell).join(','); }).join('\n'));
 }

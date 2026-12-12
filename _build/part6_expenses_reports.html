@@ -94,7 +94,7 @@ function expenseModal(expId){
   var yy = e ? e.y : t.jy, mm = e ? e.m : t.jm, dd = e ? e.d : t.jd;
   var note = e ? (e.note || '') : '';
   var accSel = e ? e.accountId : (activeAccounts()[0] ? activeAccounts()[0].id : '');
-  _expSplit = e ? e.split : 'equal';
+  _expSplit = (e && e.split === 'units') ? 'units' : 'equal';
   _expUnits = e && e.unitIds ? e.unitIds.slice() : [];
 
   var copts = '';
@@ -109,7 +109,6 @@ function expenseModal(expId){
     dateSelectsHtml('e', yy, mm, dd) +
     '<div class="field"><label>نحوه تقسیم بین واحدها (برای گزارش شفافیت)</label><div class="radio-row" id="eSplitRow">' +
     '<span class="radio-pill' + (_expSplit === 'equal' ? ' sel' : '') + '" data-v="equal" onclick="setExpSplit(\'equal\')">متساوی بین همه</span>' +
-    '<span class="radio-pill' + (_expSplit === 'area' ? ' sel' : '') + '" data-v="area" onclick="setExpSplit(\'area\')">بر اساس متراژ</span>' +
     '<span class="radio-pill' + (_expSplit === 'units' ? ' sel' : '') + '" data-v="units" onclick="setExpSplit(\'units\')">واحدهای مشخص</span>' +
     '</div></div>' +
     '<div class="field" id="eUnitsBox" style="display:none"><label>واحدهای مشمول را انتخاب کنید</label><div class="checklist" id="eUnitsList"></div></div>' +
@@ -292,9 +291,9 @@ function saveShare(shareId){
   rec.note = $('#shNote').value.trim();
   rec.ts = Date.now();
   rec.rates = rates;
-  /* محاسبه و فریز سهم‌ها */
+  /* محاسبه و فریز سهم‌ها — واحد خالی از آب‌بها و سهم‌ها حذف است */
   if(rec.mode === 'persons'){
-    var totP = 0, us = activeUnits();
+    var totP = 0, us = billableUnits();
     for(var j = 0; j < us.length; j++) totP += (+us[j].persons || 1);
     var sh2 = {};
     total = 0;
@@ -307,13 +306,14 @@ function saveShare(shareId){
     rec.shares = sh2;
     rec.total = total;
   } else if(rec.mode === 'equal'){
-    var n = Math.max(1, activeUnits().length);
+    var bu = billableUnits();
+    var n = Math.max(1, bu.length);
     var sh3 = {};
-    for(var w = 0; w < activeUnits().length; w++) sh3[activeUnits()[w].id] = Math.round(total / n);
+    for(var w = 0; w < bu.length; w++) sh3[bu[w].id] = Math.round(total / n);
     rec.shares = sh3;
     rec.total = total;
   } else if(rec.mode === 'tier'){
-    var us4 = activeUnits(), sh4 = {}, sum4 = 0;
+    var us4 = billableUnits(), sh4 = {}, sum4 = 0;
     for(var z = 0; z < us4.length; z++){
       var pz = clamp(+us4[z].persons || 1, 1, 6);
       var vz = rates[pz] || 0;
@@ -400,6 +400,8 @@ function unitModal(unitId){
     if(!u) return;
   }
   var ten = u ? (u.tenancy === 'tenant') : false;
+  var isEmpty = u ? (u.tenancy === 'empty') : false;
+  var tenMode = isEmpty ? 'empty' : (ten ? 'tenant' : 'owner');
   var t = jToday();
   function dateFields(idp, dt, label){
     var y = dt ? dt.y : t.jy, m = dt ? dt.m : t.jm, d = dt ? dt.d : t.jd;
@@ -408,44 +410,59 @@ function unitModal(unitId){
   var h = modalHead(u ? 'پروفایل ' + esc(unitName(u)) : 'افزودن واحد جدید') +
     '<div class="frow">' +
     '<div class="field"><label>شماره واحد</label><input class="inp num" id="uNo" inputmode="numeric" value="' + (u ? u.no : nextUnitNo()) + '"></div>' +
-    '<div class="field"><label>نام ساکن / مالک</label><input class="inp" id="uLabel" value="' + esc(u ? u.label : '') + '" placeholder="مثلاً خانم احمدی"></div></div>' +
-    '<div class="frow">' +
-    '<div class="field"><label>متراژ (متر مربع)</label><input class="inp num amt-in" id="uArea" inputmode="decimal" data-unit="متر" value="' + (u ? u.area : '') + '"></div>' +
-    '<div class="field"><label>تعداد نفرات (برای آب‌بها)</label><input class="inp num" id="uPersons" inputmode="numeric" value="' + (u ? (u.persons || 1) : 1) + '"></div></div>' +
-    '<div class="frow">' +
-    '<div class="field"><label>پارکینگ</label><input class="inp" id="uParking" value="' + esc(u ? u.parking : '') + '" placeholder="مثلاً P2"></div>' +
-    '<div class="field"><label>انباری</label><input class="inp" id="uStorage" value="' + esc(u ? u.storage : '') + '" placeholder="مثلاً S1"></div></div>' +
-    '<div class="frow">' +
-    '<div class="field"><label>شماره تماس</label><input class="inp num" id="uPhone" inputmode="tel" value="' + esc(u ? (u.phone || '') : '') + '" placeholder="۰۹۱۲..."></div>' +
-    '<div class="field"><label>شارژ اختصاصی ماهانه (تومان)</label><input class="inp num amt-in" id="uCharge" inputmode="decimal" data-words="1" value="' + (u && u.chargeOverride != null ? group3(String(u.chargeOverride)) : '') + '" placeholder="خالی = پیش‌فرض ساختمان"><div class="inwords" id="uChargeWords"></div></div></div>' +
-    '<div class="field"><label>شماره کارت/حساب بانکی ساکن (برای تشخیص خودکار واریز — چند کارت با / جدا کنید)</label>' +
-    '<input class="inp num" id="uCards" inputmode="numeric" value="' + esc(u ? (u.cards || '') : '') + '" placeholder="مثلاً ۶۲۱۹۸۶۱۰XXXXXX۱۲۳۴"></div>' +
     '<div class="field"><label>وضعیت سکونت</label><div class="seg" id="uTenSeg">' +
-    '<button type="button" class="' + (!ten ? 'sel' : '') + '" data-v="owner" onclick="setTenancy(false)">مالک ساکن</button>' +
-    '<button type="button" class="' + (ten ? 'sel' : '') + '" data-v="tenant" onclick="setTenancy(true)">مستأجر</button>' +
-    '</div></div>' +
-    '<div id="uTenBox" style="display:' + (ten ? 'block' : 'none') + '">' +
-    '<div class="field"><label>نام مستأجر (اگر متفاوت است)</label><input class="inp" id="uTenantName" value="' + esc(u ? (u.tenantName || '') : '') + '"></div>' +
+    '<button type="button" class="' + (tenMode === 'owner' ? 'sel' : '') + '" data-v="owner" onclick="setTenMode(\'owner\')">مالک ساکن</button>' +
+    '<button type="button" class="' + (tenMode === 'tenant' ? 'sel' : '') + '" data-v="tenant" onclick="setTenMode(\'tenant\')">مستأجر</button>' +
+    '<button type="button" class="' + (tenMode === 'empty' ? 'sel' : '') + '" data-v="empty" onclick="setTenMode(\'empty\')">خالی</button>' +
+    '</div></div></div>' +
+    /* --- مشخصات مالک (همیشه) --- */
+    '<div class="sec-title" style="margin:4px 0 8px"><h2 style="font-size:13px">' + ic('bank') + ' مشخصات مالک</h2></div>' +
+    '<div class="frow">' +
+    '<div class="field"><label>نام مالک</label><input class="inp" id="uOwnerName" value="' + esc(u ? (u.ownerName || '') : '') + '" placeholder="اگر مالک ساکن است، خالی بگذارید"></div>' +
+    '<div class="field"><label>تلفن مالک</label><input class="inp num" id="uOwnerPhone" inputmode="tel" value="' + esc(u ? (u.ownerPhone || '') : '') + '" placeholder="۰۹۱۲..."></div></div>' +
+    /* --- مشخصات ساکن --- */
+    '<div id="uResBox" style="display:' + (tenMode === 'empty' ? 'none' : 'block') + '">' +
+    '<div class="sec-title" style="margin:10px 0 8px"><h2 style="font-size:13px">' + ic('users') + ' مشخصات ساکن</h2></div>' +
+    '<div class="frow">' +
+    '<div class="field"><label id="uLabelLbl">نام ساکن</label><input class="inp" id="uLabel" value="' + esc(u ? u.label : '') + '" placeholder="مثلاً خانم احمدی"></div>' +
+    '<div class="field"><label>تلفن ساکن</label><input class="inp num" id="uPhone" inputmode="tel" value="' + esc(u ? (u.phone || '') : '') + '" placeholder="۰۹۱۲..."></div></div>' +
+    '<div class="frow">' +
+    '<div class="field"><label>تعداد نفرات (برای آب‌بها)</label><input class="inp num" id="uPersons" inputmode="numeric" value="' + (u ? (u.persons || 1) : 1) + '"></div>' +
+    '<div class="field"><label>شماره کارت/حساب ساکن (تشخیص خودکار واریز — چند کارت با / )</label><input class="inp num" id="uCards" inputmode="numeric" value="' + esc(u ? (u.cards || '') : '') + '" placeholder="مثلاً ۶۲۱۹۸۶۱۰XXXXXX۱۲۳۴"></div></div>' +
+    '<div id="uTenBox" style="display:' + (tenMode === 'tenant' ? 'block' : 'none') + '">' +
     dateFields('us', u ? u.tenStart : null, 'تاریخ شروع سکونت') +
     '<label class="checkitem" style="margin-bottom:6px"><input type="checkbox" id="uTenEndChk" ' + (u && u.tenEnd ? 'checked' : '') + ' onchange="document.getElementById(\'uTenEndBox\').style.display=this.checked?\'block\':\'none\'">' +
     '<span>سکونت این واحد پایان یافته است</span></label>' +
     '<div id="uTenEndBox" style="display:' + (u && u.tenEnd ? 'block' : 'none') + '">' +
     dateFields('ue', u ? u.tenEnd : null, 'تاریخ پایان سکونت') +
     '</div></div>' +
-    '<div class="field"><label>بدهی اولیه (تومان) — قبل از شروع استفاده از برنامه</label><input class="inp num amt-in" id="uOpenDebt" inputmode="decimal" data-words="1" value="' + (u && u.openingDebt ? group3(String(u.openingDebt)) : '') + '"><div class="inwords" id="uOpenDebtWords"></div></div>' +
+    '</div>' +
+    /* --- خودرو --- */
+    '<div class="frow" style="margin-top:10px">' +
+    '<div class="field"><label>پلاک خودرو</label><input class="inp" id="uCarPlate" value="' + esc(u ? (u.carPlate || '') : '') + '" placeholder="مثلاً ۱۲ ب ۳۴۵ ایران ۲۲"></div>' +
+    '<div class="field"><label>نوع خودرو</label><input class="inp" id="uCarType" value="' + esc(u ? (u.carType || '') : '') + '" placeholder="مثلاً پژو ۲۰۶ سفید"></div></div>' +
+    '<div class="frow">' +
+    '<div class="field"><label>پارکینگ</label><input class="inp" id="uParking" value="' + esc(u ? u.parking : '') + '" placeholder="مثلاً P2"></div>' +
+    '<div class="field"><label>انباری</label><input class="inp" id="uStorage" value="' + esc(u ? u.storage : '') + '" placeholder="مثلاً S1"></div></div>' +
+    '<div class="frow">' +
+    '<div class="field"><label>شارژ اختصاصی ماهانه (تومان)</label><input class="inp num amt-in" id="uCharge" inputmode="decimal" data-words="1" value="' + (u && u.chargeOverride != null ? group3(String(u.chargeOverride)) : '') + '" placeholder="خالی = پیش‌فرض ساختمان"><div class="inwords" id="uChargeWords"></div></div>' +
+    '<div class="field"><label>بدهی اولیه (تومان) — قبل از شروع استفاده از برنامه</label><input class="inp num amt-in" id="uOpenDebt" inputmode="decimal" data-words="1" value="' + (u && u.openingDebt ? group3(String(u.openingDebt)) : '') + '"><div class="inwords" id="uOpenDebtWords"></div></div></div>' +
+    '<div class="card tiny muted" style="margin-bottom:10px">' + ic('info') + ' واحد خالی: از آب‌بها و سهم‌ها حذف می‌شود و با شارژ اختصاصیِ کمتر قابل مدیریت است.</div>' +
     '<div class="field"><label>یادداشت</label><input class="inp" id="uNote" value="' + esc(u ? u.note : '') + '"></div>' +
     (u && canManage() ? '<button class="btn red block" style="margin-bottom:8px" onclick="deactivateUnit(\'' + u.id + '\')">' + ic('trash') + ' غیرفعال‌سازی واحد</button>' : '') +
     '<button class="btn block" onclick="saveUnit(' + esc(JSON.stringify(u ? u.id : null)) + ')">' + ic('check') + ' ذخیره پروفایل</button>';
   openModal(h);
-  window._uTenancy = ten;
+  window._uTenMode = tenMode;
 }
-function setTenancy(isTenant){
-  window._uTenancy = isTenant;
+function setTenMode(v){
+  window._uTenMode = v;
   $$('#uTenSeg button').forEach(function(b){
-    b.classList.toggle('sel', (b.getAttribute('data-v') === 'tenant') === isTenant);
+    b.classList.toggle('sel', b.getAttribute('data-v') === v);
   });
-  var box = $('#uTenBox');
-  if(box) box.style.display = isTenant ? 'block' : 'none';
+  var res = $('#uResBox'), ten = $('#uTenBox'), lbl = $('#uLabelLbl');
+  if(res) res.style.display = v === 'empty' ? 'none' : 'block';
+  if(ten) ten.style.display = v === 'tenant' ? 'block' : 'none';
+  if(lbl) lbl.textContent = v === 'tenant' ? 'نام مستأجر' : 'نام مالک (ساکن)';
 }
 function nextUnitNo(){
   var mx = 0;
@@ -463,23 +480,40 @@ function saveUnit(unitId){
     state.units.push(rec);
   }
   rec.no = no;
-  rec.label = $('#uLabel').value.trim();
-  rec.area = parseNum($('#uArea').value);
-  rec.persons = Math.max(1, Math.round(parseNum($('#uPersons').value) || 1));
-  rec.phone = toEnDigits($('#uPhone').value.trim());
-  rec.cards = toEnDigits($('#uCards').value).replace(/[^\d\s\/,]+/g, ' ').trim();
+  rec.ownerName = $('#uOwnerName').value.trim();
+  rec.ownerPhone = toEnDigits($('#uOwnerPhone').value.trim());
+  rec.tenancy = window._uTenMode || 'owner';
+  rec.carPlate = $('#uCarPlate').value.trim();
+  rec.carType = $('#uCarType').value.trim();
   rec.chargeOverride = $('#uCharge').value.trim() === '' ? null : parseNum($('#uCharge').value);
   rec.openingDebt = parseNum($('#uOpenDebt').value);
   rec.parking = $('#uParking').value.trim();
   rec.storage = $('#uStorage').value.trim();
   rec.note = $('#uNote').value.trim();
-  rec.tenancy = window._uTenancy ? 'tenant' : 'owner';
-  rec.tenantName = rec.tenancy === 'tenant' ? ($('#uTenantName') ? $('#uTenantName').value.trim() : '') : '';
-  rec.tenStart = rec.tenancy === 'tenant' ? readDate('us') : null;
-  if(rec.tenancy === 'tenant' && $('#uTenEndChk') && $('#uTenEndChk').checked){
-    rec.tenEnd = readDate('ue');
-  } else {
+  if(rec.tenancy === 'empty'){
+    /* واحد خالی: نمایش مالک در لیست، بدون ساکن */
+    rec.label = rec.ownerName || '';
+    rec.tenantName = null;
+    rec.tenStart = null;
     rec.tenEnd = null;
+  } else {
+    rec.label = $('#uLabel').value.trim();
+    rec.phone = toEnDigits($('#uPhone').value.trim());
+    rec.persons = Math.max(1, Math.round(parseNum($('#uPersons').value) || 1));
+    rec.cards = toEnDigits($('#uCards').value).replace(/[^\d\s\/,]+/g, ' ').trim();
+    if(rec.tenancy === 'tenant'){
+      rec.tenantName = rec.label;
+      rec.tenStart = readDate('us');
+      if($('#uTenEndChk') && $('#uTenEndChk').checked){
+        rec.tenEnd = readDate('ue');
+      } else {
+        rec.tenEnd = null;
+      }
+    } else {
+      rec.tenantName = null;
+      rec.tenStart = null;
+      rec.tenEnd = null;
+    }
   }
   rec.ts = Date.now(); /* برای merge همگام‌سازی */
   ensureAllMonths();
