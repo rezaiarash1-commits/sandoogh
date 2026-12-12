@@ -292,6 +292,16 @@ select.inp{ appearance:none; background-image:linear-gradient(45deg, transparent
 .rowitem > svg{ width:19px; height:19px; color:var(--muted); flex:none; }
 /* کارت پروفایل واحد */
 .prof-grid{ display:grid; grid-template-columns:1fr 1fr; gap:9px 16px; }
+/* پلاک ایرانی بصری */
+.plate-box{ display:flex; align-items:stretch; gap:5px; direction:ltr; background:#fff; border:2.5px solid #17181c; border-radius:9px; padding:5px; max-width:320px; box-shadow:0 1px 3px rgba(0,0,0,.18); }
+.plate-flag{ width:24px; flex:none; display:flex; flex-direction:column; border-radius:3px; overflow:hidden; border:1px solid #d0d0d0; }
+.plate-flag i{ display:block; flex:1; }
+.plate-flag .pf-g{ background:#239f40; } .plate-flag .pf-w{ background:#fff; } .plate-flag .pf-r{ background:#da0000; }
+.plate-flag .pf-t{ font-size:5.5px; font-weight:800; color:#111; text-align:center; line-height:1.25; padding:2px 0 3px; background:#fff; font-style:normal; }
+.plate-main{ display:flex; align-items:center; gap:3px; border:1.5px solid #2a2b30; border-radius:6px; padding:4px; flex:1; }
+.plate-in{ width:44px; text-align:center; font-weight:800; font-size:16px; padding:5px 2px; border:1px solid #c9c9c9; border-radius:4px; background:#fff; }
+.plate-letter{ width:48px; text-align:center; font-weight:800; font-size:15px; padding:5px 2px; border:1px solid #c9c9c9; border-radius:4px; background:#fff; }
+.plate-prov{ width:40px; flex:none; align-self:center; text-align:center; font-weight:800; font-size:16px; padding:5px 2px; border:1.5px solid #2a2b30; border-radius:6px; background:#fff; }
 .pcell{
   display:flex; align-items:baseline; justify-content:space-between; gap:8px;
   border-bottom:1px dashed var(--line); padding-bottom:6px; font-size:12.5px; min-width:0;
@@ -1477,7 +1487,7 @@ function renderUnits(){
         sub = 'خالی' + (u.ownerName ? ' · مالک: ' + esc(u.ownerName) : ' · مالک نامشخص');
       } else {
         sub = (u.tenancy === 'tenant' ? 'مستأجر' : 'مالک ساکن') + ' · ' + pd(u.persons || 1) + ' نفر';
-        if(feat('cars') && u.carPlate) sub += ' · ' + esc(u.carPlate);
+        if(feat('cars') && u.carPlate) sub += ' · ' + esc(pd(toEnDigits(u.carPlate)));
         if(u.parking) sub += ' · پارکینگ ' + esc(u.parking);
         if(u.storage) sub += ' · انباری ' + esc(u.storage);
       }
@@ -1587,7 +1597,7 @@ function renderUnitSheet(){
     pcellHtml('ساکن', esc(curRes)) +
     pcellHtml('وضعیت', tenTxt) +
     pcellHtml('نفرات', (u.tenancy === 'empty' ? '—' : pd(u.persons || 1) + ' نفر')) +
-    (feat('cars') ? pcellHtml('خودرو', u.carType ? esc(u.carType) : '—') + pcellHtml('پلاک', u.carPlate ? esc(u.carPlate) : '—') : '') +
+    (feat('cars') ? pcellHtml('خودرو', u.carType ? esc(u.carType) : '—') + pcellHtml('پلاک', u.carPlate ? esc(pd(toEnDigits(u.carPlate))) : '—') : '') +
     pcellHtml('پارکینگ', u.parking ? esc(u.parking) : '—') +
     pcellHtml('انباری', u.storage ? esc(u.storage) : '—') +
     pcellHtml('کارت بانکی', cardsShort(u)) +
@@ -3179,11 +3189,10 @@ function unitModal(unitId){
     dateFields('ue', u ? u.tenEnd : null, 'تاریخ پایان سکونت') +
     '</div></div>' +
     '</div>' +
-    /* --- خودرو --- */
-    (feat('cars') ? '<div class="frow" style="margin-top:10px">' +
-    '<div class="field"><label>پلاک خودرو</label><input class="inp" id="uCarPlate" value="' + esc(u ? (u.carPlate || '') : '') + '" placeholder="مثلاً ۱۲ ب ۳۴۵ ایران ۲۲"></div>' +
-    '<div class="field"><label>نوع خودرو</label><input class="inp" id="uCarType" value="' + esc(u ? (u.carType || '') : '') + '" placeholder="مثلاً پژو ۲۰۶ سفید"></div></div>' : '') +
+    /* --- خودرو: پلاک‌ساز بصری --- */
+    (feat('cars') ? plateBuilderHtml(u) : '') +
     '<div class="frow">' +
+    (feat('cars') ? '<div class="field"><label>نوع خودرو</label><input class="inp" id="uCarType" value="' + esc(u ? (u.carType || '') : '') + '" placeholder="مثلاً پژو ۲۰۶ سفید"></div>' : '') +
     '<div class="field"><label>پارکینگ</label><input class="inp" id="uParking" value="' + esc(u ? u.parking : '') + '" placeholder="مثلاً P2"></div>' +
     '<div class="field"><label>انباری</label><input class="inp" id="uStorage" value="' + esc(u ? u.storage : '') + '" placeholder="مثلاً S1"></div></div>' +
     '<div class="frow">' +
@@ -3211,6 +3220,38 @@ function nextUnitNo(){
   for(var i = 0; i < state.units.length; i++) mx = Math.max(mx, +state.units[i].no || 0);
   return mx + 1;
 }
+/* --- پلاک ایرانی بصری: [پرچم][۲رقم][حرف][۳رقم][کد استان] --- */
+var PLATE_LETTERS = ['ب','پ','ت','ث','ج','چ','ح','خ','د','س','ش','ص','ط','ظ','ع','غ','ف','ق','ک','گ','ل','م','ن','و','ه','ی'];
+function parsePlate(s){
+  var m = toEnDigits(s || '').match(/^(\d{2})\s*([آ-ی])\s*(\d{3})(?:\s*ایران\s*(\d{2}))?$/);
+  return m ? { p1:m[1], letter:m[2], p2:m[3], prov:m[4] || '' } : null;
+}
+function plateBuilderHtml(u){
+  var parts = parsePlate(u ? (u.carPlate || '') : '') || { p1:'', letter:'ب', p2:'', prov:'11' };
+  var lopts = '';
+  for(var i = 0; i < PLATE_LETTERS.length; i++) lopts += '<option value="' + PLATE_LETTERS[i] + '"' + (PLATE_LETTERS[i] === parts.letter ? ' selected' : '') + '>' + PLATE_LETTERS[i] + '</option>';
+  return '<div class="field"><label>پلاک خودرو</label>' +
+    '<div class="plate-box">' +
+    '<div class="plate-flag"><i class="pf-g"></i><i class="pf-w"></i><i class="pf-r"></i><i class="pf-t">I.R.<br>IRAN</i></div>' +
+    '<div class="plate-main">' +
+    '<input class="inp plate-in" id="uPlateP1" maxlength="2" inputmode="numeric" value="' + esc(parts.p1) + '" placeholder="۱۲">' +
+    '<select class="plate-letter" id="uPlateL">' + lopts + '</select>' +
+    '<input class="inp plate-in" id="uPlateP2" maxlength="3" inputmode="numeric" value="' + esc(parts.p2) + '" placeholder="۳۹۶">' +
+    '</div>' +
+    '<input class="inp plate-prov" id="uPlateProv" maxlength="2" inputmode="numeric" value="' + esc(parts.prov) + '" placeholder="۱۱" title="کد استان">' +
+    '</div>' +
+    '<div class="tiny muted" style="margin-top:4px">کد استان پیش‌فرض ۱۱ (البرز) — قابل تغییر</div></div>';
+}
+function plateFromInputs(){
+  if(!document.getElementById('uPlateP1')) return undefined; /* فیلد خاموش است */
+  var p1 = toEnDigits($('#uPlateP1').value).replace(/\D/g, '').slice(0, 2);
+  var pl = $('#uPlateL').value;
+  var p2 = toEnDigits($('#uPlateP2').value).replace(/\D/g, '').slice(0, 3);
+  var pv = toEnDigits($('#uPlateProv').value).replace(/\D/g, '').slice(0, 2);
+  if(!p1 && !p2 && !pv) return '';
+  if(!(p1 && p2)){ toast('پلاک کامل نیست — هر دو بخش عددی را وارد کنید (یا خالی بگذارید)'); return null; }
+  return p1 + pl + p2 + (pv ? ' ایران ' + pv : '');
+}
 function saveUnit(unitId){
   var no = Math.round(parseNum($('#uNo').value));
   if(no <= 0){ toast('شماره واحد معتبر نیست'); return; }
@@ -3225,7 +3266,9 @@ function saveUnit(unitId){
   rec.ownerName = $('#uOwnerName').value.trim();
   rec.ownerPhone = toEnDigits($('#uOwnerPhone').value.trim());
   rec.tenancy = window._uTenMode || 'owner';
-  rec.carPlate = $('#uCarPlate') ? $('#uCarPlate').value.trim() : (rec.carPlate || '');
+  var plateResult = plateFromInputs();
+  if(plateResult === null) return; /* پلاک ناقص */
+  if(plateResult !== undefined) rec.carPlate = plateResult;
   rec.carType = $('#uCarType') ? $('#uCarType').value.trim() : (rec.carType || '');
   rec.chargeOverride = $('#uCharge').value.trim() === '' ? null : parseNum($('#uCharge').value);
   rec.openingDebt = parseNum($('#uOpenDebt').value);
