@@ -199,6 +199,18 @@ function exportDebtsCSV(){
   }
   downloadFile('bedehi-vahedha.csv', rows.map(function(r){ return r.map(csvCell).join(','); }).join('\n'));
 }
+/* خروجی اکسل پلاک خودروها */
+function exportPlatesCSV(){
+  var rows = [['شماره واحد','نام (ساکن/مالک)','پلاک','نوع خودرو','رنگ','تلفن ساکن','تلفن مالک']];
+  var us = state.units.slice().sort(function(a, b){ return a.no - b.no; });
+  for(var i = 0; i < us.length; i++){
+    var u = us[i];
+    if(u.active === false) continue;
+    if(!u.carPlate && !u.carType && !u.carColor) continue;
+    rows.push([u.no, u.label || u.ownerName || '', u.carPlate || '', u.carType || '', u.carColor || '', u.phone || '', u.ownerPhone || '']);
+  }
+  downloadFile('plakha-khodro.csv', rows.map(function(r){ return r.map(csvCell).join(','); }).join('\n'));
+}
 function receiptPurposeCsv(pay){
   if(pay.purpose === 'share'){
     var sh = null;

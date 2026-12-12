@@ -467,7 +467,8 @@ function unitModal(unitId){
     /* --- خودرو: پلاک‌ساز بصری --- */
     (feat('cars') ? plateBuilderHtml(u) : '') +
     '<div class="frow">' +
-    (feat('cars') ? '<div class="field"><label>نوع خودرو</label><input class="inp" id="uCarType" value="' + esc(u ? (u.carType || '') : '') + '" placeholder="مثلاً پژو ۲۰۶ سفید"></div>' : '') +
+    (feat('cars') ? '<div class="field"><label>نوع خودرو</label><input class="inp" id="uCarType" value="' + esc(u ? (u.carType || '') : '') + '" placeholder="مثلاً پژو ۲۰۶"></div>' : '') +
+    (feat('cars') ? '<div class="field"><label>رنگ خودرو</label><input class="inp" id="uCarColor" value="' + esc(u ? (u.carColor || '') : '') + '" placeholder="مثلاً سفید"></div>' : '') +
     (feat('parking') ? '<div class="field"><label>پارکینگ</label><input class="inp" id="uParking" value="' + esc(u ? u.parking : '') + '" placeholder="مثلاً P2"></div>' : '') +
     (feat('storage') ? '<div class="field"><label>انباری</label><input class="inp" id="uStorage" value="' + esc(u ? u.storage : '') + '" placeholder="مثلاً S1"></div>' : '') +
     '</div>' +
@@ -510,13 +511,32 @@ function plateBuilderHtml(u){
     '<div class="plate-box">' +
     '<div class="plate-flag"><i class="pf-g"></i><i class="pf-w"></i><i class="pf-r"></i><i class="pf-t">I.R.<br>IRAN</i></div>' +
     '<div class="plate-main">' +
-    '<input class="inp plate-in" id="uPlateP1" maxlength="2" inputmode="numeric" value="' + esc(parts.p1) + '" placeholder="۱۲">' +
-    '<select class="plate-letter" id="uPlateL">' + lopts + '</select>' +
-    '<input class="inp plate-in" id="uPlateP2" maxlength="3" inputmode="numeric" value="' + esc(parts.p2) + '" placeholder="۳۹۶">' +
+    '<input class="plate-in" id="uPlateP1" maxlength="2" inputmode="numeric" value="' + esc(parts.p1) + '" placeholder="−−" oninput="plateJump(this,\'uPlateL\',2)">' +
+    '<span class="plate-letter-wrap"><select class="plate-letter" id="uPlateL" onchange="platePrev()">' + lopts + '</select></span>' +
+    '<input class="plate-in" id="uPlateP2" maxlength="3" inputmode="numeric" value="' + esc(parts.p2) + '" placeholder="−−−" oninput="plateJump(this,\'uPlateProv\',3)">' +
     '</div>' +
-    '<input class="inp plate-prov" id="uPlateProv" maxlength="2" inputmode="numeric" value="' + esc(parts.prov) + '" placeholder="۱۱" title="کد استان">' +
+    '<div class="plate-sep"></div>' +
+    '<input class="plate-prov" id="uPlateProv" maxlength="2" inputmode="numeric" value="' + esc(parts.prov) + '" placeholder="۱۱" title="کد استان" oninput="platePrev()">' +
     '</div>' +
-    '<div class="tiny muted" style="margin-top:4px">کد استان پیش‌فرض ۱۱ (البرز) — قابل تغییر</div></div>';
+    '<div class="plate-preview" id="platePrevTxt"></div></div>';
+}
+/* پرش خودکار به بخش بعدی پلاک وقتی ارقام کامل شد */
+function plateJump(inp, nextId, len){
+  var v = toEnDigits(inp.value).replace(/\D/g, '');
+  inp.value = v;
+  if(v.length >= len){ var n = document.getElementById(nextId); if(n) n.focus(); }
+  platePrev();
+}
+/* نمایش زنده متن نهایی پلاک */
+function platePrev(){
+  var el = document.getElementById('platePrevTxt');
+  if(!el || !document.getElementById('uPlateP1')) return;
+  var p1 = toEnDigits($('#uPlateP1').value).replace(/\D/g, '');
+  var pl = $('#uPlateL').value;
+  var p2 = toEnDigits($('#uPlateP2').value).replace(/\D/g, '');
+  var pv = toEnDigits($('#uPlateProv').value).replace(/\D/g, '');
+  var txt = (p1 && p2) ? (p1 + pl + p2 + (pv ? ' ایران ' + pv : '')) : '—';
+  el.textContent = 'در پروفایل ثبت می‌شود: ' + pd(txt);
 }
 function plateFromInputs(){
   if(!document.getElementById('uPlateP1')) return undefined; /* فیلد خاموش است */
@@ -524,7 +544,8 @@ function plateFromInputs(){
   var pl = $('#uPlateL').value;
   var p2 = toEnDigits($('#uPlateP2').value).replace(/\D/g, '').slice(0, 3);
   var pv = toEnDigits($('#uPlateProv').value).replace(/\D/g, '').slice(0, 2);
-  if(!p1 && !p2 && !pv) return '';
+  /* پلاک اصلی خالی → بدون پلاک ذخیره می‌شود (کد استان تنها پلاک نیست) */
+  if(!p1 && !p2) return '';
   if(!(p1 && p2)){ toast('پلاک کامل نیست — هر دو بخش عددی را وارد کنید (یا خالی بگذارید)'); return null; }
   return p1 + pl + p2 + (pv ? ' ایران ' + pv : '');
 }
@@ -546,6 +567,7 @@ function saveUnit(unitId){
   if(plateResult === null) return; /* پلاک ناقص */
   if(plateResult !== undefined) rec.carPlate = plateResult;
   rec.carType = $('#uCarType') ? $('#uCarType').value.trim() : (rec.carType || '');
+  rec.carColor = $('#uCarColor') ? $('#uCarColor').value.trim() : (rec.carColor || '');
   rec.chargeOverride = $('#uCharge').value.trim() === '' ? null : parseNum($('#uCharge').value);
   rec.openingDebt = parseNum($('#uOpenDebt').value);
   rec.parking = $('#uParking') ? $('#uParking').value.trim() : (rec.parking || '');

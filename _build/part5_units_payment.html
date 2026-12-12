@@ -14,7 +14,7 @@ function renderUnits(){
 
   h += '<div class="sec-title"><h2>واحدهای فعال (' + pd(activeUnits().length) + ')</h2>' +
     '<span style="display:flex;gap:6px">' +
-    (feat('cars') ? '<button class="btn sm ghost" onclick="copyPlates()">' + ic('copy') + ' پلاک‌ها</button>' : '') +
+    (feat('cars') ? '<button class="btn sm ghost" onclick="plateReportModal()">' + ic('car') + ' گزارش پلاک‌ها</button>' : '') +
     '<button class="btn sm ghost" onclick="unitModal()">' + ic('plus') + ' افزودن</button></span></div>';
 
   if(!us.length){
@@ -83,6 +83,36 @@ function fallbackCopyPlates(txt){
   ta.value = txt; document.body.appendChild(ta); ta.select();
   try{ document.execCommand('copy'); toast('پلاک‌ها کپی شد ✓'); }catch(e){ toast('کپی نشد — دستی انتخاب کنید'); }
   ta.remove();
+}
+/* گزارش پلاک خودروها: هر واحد با فامیلی، پلاک، نوع، رنگ و تماس */
+function plateReportModal(){
+  var us = state.units.slice().sort(function(a, b){ return a.no - b.no; });
+  var rows = '', n = 0, noCar = 0;
+  for(var i = 0; i < us.length; i++){
+    var u = us[i];
+    if(u.active === false) continue;
+    if(!u.carPlate && !u.carType && !u.carColor){ noCar++; continue; }
+    n++;
+    var fam = u.label || u.ownerName || ('واحد ' + pd(u.no));
+    var ph = u.phone || u.ownerPhone || '';
+    rows += '<div class="rowitem" style="cursor:default">' +
+      '<span class="avat">' + pd(u.no) + '</span>' +
+      '<div class="grow"><div class="t1">' + esc(fam) + '</div>' +
+      '<div class="t2">' +
+      (u.carPlate ? '<b class="num">' + esc(pd(toEnDigits(u.carPlate))) + '</b>' : '<span class="muted">پلاک ثبت نشده</span>') +
+      (u.carType ? ' · ' + esc(u.carType) : '') +
+      (u.carColor ? ' · رنگ ' + esc(u.carColor) : '') +
+      (ph ? ' · <a href="tel:' + toEnDigits(ph) + '" style="color:var(--accent);text-decoration:none;white-space:nowrap">' + ic('phone') + ' ' + pd(toEnDigits(ph)) + '</a>' : '') +
+      '</div></div></div>';
+  }
+  var h = modalHead('گزارش پلاک خودروها') +
+    '<div class="card tiny muted" style="margin-bottom:10px">' + ic('car') + ' <b>' + pd(n) + '</b> خودرو ثبت شده' + (noCar ? ' · <b>' + pd(noCar) + '</b> واحد بدون خودرو' : '') + '</div>' +
+    (rows ? '<div class="card rowlist" style="max-height:52vh;overflow-y:auto">' + rows + '</div>' : '<div class="card"><div class="empty">' + ic('car') + '<div class="t">هنوز خودرویی ثبت نشده</div><div class="s">در پروفایل هر واحد، پلاک و نوع خودرو را وارد کنید</div></div></div>') +
+    '<div class="frow" style="margin-top:12px">' +
+    '<button class="btn ghost" style="flex:1" onclick="copyPlates()">' + ic('copy') + ' کپی برای پلاک‌خوان</button>' +
+    '<button class="btn ghost" style="flex:1" onclick="exportPlatesCSV()">' + ic('down') + ' خروجی اکسل</button>' +
+    '</div>';
+  openModal(h);
 }
 function refreshUnitSearch(){
   var inp = $('#unitSearchInp');

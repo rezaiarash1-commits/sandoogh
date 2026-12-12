@@ -292,16 +292,22 @@ select.inp{ appearance:none; background-image:linear-gradient(45deg, transparent
 .rowitem > svg{ width:19px; height:19px; color:var(--muted); flex:none; }
 /* کارت پروفایل واحد */
 .prof-grid{ display:grid; grid-template-columns:1fr 1fr; gap:9px 16px; }
-/* پلاک ایرانی بصری */
-.plate-box{ display:flex; align-items:stretch; gap:5px; direction:ltr; background:#fff; border:2.5px solid #17181c; border-radius:9px; padding:5px; max-width:320px; box-shadow:0 1px 3px rgba(0,0,0,.18); }
-.plate-flag{ width:24px; flex:none; display:flex; flex-direction:column; border-radius:3px; overflow:hidden; border:1px solid #d0d0d0; }
-.plate-flag i{ display:block; flex:1; }
+/* پلاک ایرانی بصری — هماهنگ با تم: یک سطح، بدون جعبه تودرتو */
+.plate-box{ display:flex; align-items:center; direction:ltr; background:#fff; border:2px solid #2f3440; border-radius:12px; padding:4px 7px; max-width:330px; box-shadow:var(--shadow); }
+.plate-flag{ width:25px; flex:none; display:flex; flex-direction:column; border-radius:4px; overflow:hidden; border:1px solid #d8dce3; }
+.plate-flag i{ display:block; height:5px; font-style:normal; }
 .plate-flag .pf-g{ background:#239f40; } .plate-flag .pf-w{ background:#fff; } .plate-flag .pf-r{ background:#da0000; }
-.plate-flag .pf-t{ font-size:5.5px; font-weight:800; color:#111; text-align:center; line-height:1.25; padding:2px 0 3px; background:#fff; font-style:normal; }
-.plate-main{ display:flex; align-items:center; gap:3px; border:1.5px solid #2a2b30; border-radius:6px; padding:4px; flex:1; }
-.plate-in{ width:44px; text-align:center; font-weight:800; font-size:16px; padding:5px 2px; border:1px solid #c9c9c9; border-radius:4px; background:#fff; }
-.plate-letter{ width:48px; text-align:center; font-weight:800; font-size:15px; padding:5px 2px; border:1px solid #c9c9c9; border-radius:4px; background:#fff; }
-.plate-prov{ width:40px; flex:none; align-self:center; text-align:center; font-weight:800; font-size:16px; padding:5px 2px; border:1.5px solid #2a2b30; border-radius:6px; background:#fff; }
+.plate-flag .pf-t{ font-size:5.5px; font-weight:800; color:#111; text-align:center; line-height:1.2; padding:2px 0; background:#fff; }
+.plate-main{ display:flex; align-items:center; justify-content:center; flex:1; padding:0 3px; }
+.plate-in, .plate-letter, .plate-prov{ background:transparent; border:none; text-align:center; font-weight:800; font-size:17px; color:#111827; padding:9px 0; outline:none; font-family:inherit; }
+.plate-in{ width:54px; }
+.plate-letter{ width:58px; appearance:none; -webkit-appearance:none; cursor:pointer; position:relative; }
+.plate-letter-wrap{ position:relative; display:flex; align-items:center; }
+.plate-letter-wrap::after{ content:'▾'; position:absolute; right:6px; font-size:10px; color:#6b7280; pointer-events:none; }
+.plate-in:focus, .plate-letter:focus, .plate-prov:focus{ background:#e8f6f3; border-radius:7px; }
+.plate-sep{ width:0; align-self:stretch; margin:5px 2px; border-left:2px solid #2f3440; border-radius:2px; }
+.plate-prov{ width:46px; flex:none; }
+.plate-preview{ font-size:11px; color:var(--muted); margin-top:5px; min-height:14px; }
 .pcell{
   display:flex; align-items:baseline; justify-content:space-between; gap:8px;
   border-bottom:1px dashed var(--line); padding-bottom:6px; font-size:12.5px; min-width:0;
@@ -1473,7 +1479,7 @@ function renderUnits(){
 
   h += '<div class="sec-title"><h2>واحدهای فعال (' + pd(activeUnits().length) + ')</h2>' +
     '<span style="display:flex;gap:6px">' +
-    (feat('cars') ? '<button class="btn sm ghost" onclick="copyPlates()">' + ic('copy') + ' پلاک‌ها</button>' : '') +
+    (feat('cars') ? '<button class="btn sm ghost" onclick="plateReportModal()">' + ic('car') + ' گزارش پلاک‌ها</button>' : '') +
     '<button class="btn sm ghost" onclick="unitModal()">' + ic('plus') + ' افزودن</button></span></div>';
 
   if(!us.length){
@@ -1542,6 +1548,36 @@ function fallbackCopyPlates(txt){
   ta.value = txt; document.body.appendChild(ta); ta.select();
   try{ document.execCommand('copy'); toast('پلاک‌ها کپی شد ✓'); }catch(e){ toast('کپی نشد — دستی انتخاب کنید'); }
   ta.remove();
+}
+/* گزارش پلاک خودروها: هر واحد با فامیلی، پلاک، نوع، رنگ و تماس */
+function plateReportModal(){
+  var us = state.units.slice().sort(function(a, b){ return a.no - b.no; });
+  var rows = '', n = 0, noCar = 0;
+  for(var i = 0; i < us.length; i++){
+    var u = us[i];
+    if(u.active === false) continue;
+    if(!u.carPlate && !u.carType && !u.carColor){ noCar++; continue; }
+    n++;
+    var fam = u.label || u.ownerName || ('واحد ' + pd(u.no));
+    var ph = u.phone || u.ownerPhone || '';
+    rows += '<div class="rowitem" style="cursor:default">' +
+      '<span class="avat">' + pd(u.no) + '</span>' +
+      '<div class="grow"><div class="t1">' + esc(fam) + '</div>' +
+      '<div class="t2">' +
+      (u.carPlate ? '<b class="num">' + esc(pd(toEnDigits(u.carPlate))) + '</b>' : '<span class="muted">پلاک ثبت نشده</span>') +
+      (u.carType ? ' · ' + esc(u.carType) : '') +
+      (u.carColor ? ' · رنگ ' + esc(u.carColor) : '') +
+      (ph ? ' · <a href="tel:' + toEnDigits(ph) + '" style="color:var(--accent);text-decoration:none;white-space:nowrap">' + ic('phone') + ' ' + pd(toEnDigits(ph)) + '</a>' : '') +
+      '</div></div></div>';
+  }
+  var h = modalHead('گزارش پلاک خودروها') +
+    '<div class="card tiny muted" style="margin-bottom:10px">' + ic('car') + ' <b>' + pd(n) + '</b> خودرو ثبت شده' + (noCar ? ' · <b>' + pd(noCar) + '</b> واحد بدون خودرو' : '') + '</div>' +
+    (rows ? '<div class="card rowlist" style="max-height:52vh;overflow-y:auto">' + rows + '</div>' : '<div class="card"><div class="empty">' + ic('car') + '<div class="t">هنوز خودرویی ثبت نشده</div><div class="s">در پروفایل هر واحد، پلاک و نوع خودرو را وارد کنید</div></div></div>') +
+    '<div class="frow" style="margin-top:12px">' +
+    '<button class="btn ghost" style="flex:1" onclick="copyPlates()">' + ic('copy') + ' کپی برای پلاک‌خوان</button>' +
+    '<button class="btn ghost" style="flex:1" onclick="exportPlatesCSV()">' + ic('down') + ' خروجی اکسل</button>' +
+    '</div>';
+  openModal(h);
 }
 function refreshUnitSearch(){
   var inp = $('#unitSearchInp');
@@ -3197,7 +3233,8 @@ function unitModal(unitId){
     /* --- خودرو: پلاک‌ساز بصری --- */
     (feat('cars') ? plateBuilderHtml(u) : '') +
     '<div class="frow">' +
-    (feat('cars') ? '<div class="field"><label>نوع خودرو</label><input class="inp" id="uCarType" value="' + esc(u ? (u.carType || '') : '') + '" placeholder="مثلاً پژو ۲۰۶ سفید"></div>' : '') +
+    (feat('cars') ? '<div class="field"><label>نوع خودرو</label><input class="inp" id="uCarType" value="' + esc(u ? (u.carType || '') : '') + '" placeholder="مثلاً پژو ۲۰۶"></div>' : '') +
+    (feat('cars') ? '<div class="field"><label>رنگ خودرو</label><input class="inp" id="uCarColor" value="' + esc(u ? (u.carColor || '') : '') + '" placeholder="مثلاً سفید"></div>' : '') +
     (feat('parking') ? '<div class="field"><label>پارکینگ</label><input class="inp" id="uParking" value="' + esc(u ? u.parking : '') + '" placeholder="مثلاً P2"></div>' : '') +
     (feat('storage') ? '<div class="field"><label>انباری</label><input class="inp" id="uStorage" value="' + esc(u ? u.storage : '') + '" placeholder="مثلاً S1"></div>' : '') +
     '</div>' +
@@ -3240,13 +3277,32 @@ function plateBuilderHtml(u){
     '<div class="plate-box">' +
     '<div class="plate-flag"><i class="pf-g"></i><i class="pf-w"></i><i class="pf-r"></i><i class="pf-t">I.R.<br>IRAN</i></div>' +
     '<div class="plate-main">' +
-    '<input class="inp plate-in" id="uPlateP1" maxlength="2" inputmode="numeric" value="' + esc(parts.p1) + '" placeholder="۱۲">' +
-    '<select class="plate-letter" id="uPlateL">' + lopts + '</select>' +
-    '<input class="inp plate-in" id="uPlateP2" maxlength="3" inputmode="numeric" value="' + esc(parts.p2) + '" placeholder="۳۹۶">' +
+    '<input class="plate-in" id="uPlateP1" maxlength="2" inputmode="numeric" value="' + esc(parts.p1) + '" placeholder="−−" oninput="plateJump(this,\'uPlateL\',2)">' +
+    '<span class="plate-letter-wrap"><select class="plate-letter" id="uPlateL" onchange="platePrev()">' + lopts + '</select></span>' +
+    '<input class="plate-in" id="uPlateP2" maxlength="3" inputmode="numeric" value="' + esc(parts.p2) + '" placeholder="−−−" oninput="plateJump(this,\'uPlateProv\',3)">' +
     '</div>' +
-    '<input class="inp plate-prov" id="uPlateProv" maxlength="2" inputmode="numeric" value="' + esc(parts.prov) + '" placeholder="۱۱" title="کد استان">' +
+    '<div class="plate-sep"></div>' +
+    '<input class="plate-prov" id="uPlateProv" maxlength="2" inputmode="numeric" value="' + esc(parts.prov) + '" placeholder="۱۱" title="کد استان" oninput="platePrev()">' +
     '</div>' +
-    '<div class="tiny muted" style="margin-top:4px">کد استان پیش‌فرض ۱۱ (البرز) — قابل تغییر</div></div>';
+    '<div class="plate-preview" id="platePrevTxt"></div></div>';
+}
+/* پرش خودکار به بخش بعدی پلاک وقتی ارقام کامل شد */
+function plateJump(inp, nextId, len){
+  var v = toEnDigits(inp.value).replace(/\D/g, '');
+  inp.value = v;
+  if(v.length >= len){ var n = document.getElementById(nextId); if(n) n.focus(); }
+  platePrev();
+}
+/* نمایش زنده متن نهایی پلاک */
+function platePrev(){
+  var el = document.getElementById('platePrevTxt');
+  if(!el || !document.getElementById('uPlateP1')) return;
+  var p1 = toEnDigits($('#uPlateP1').value).replace(/\D/g, '');
+  var pl = $('#uPlateL').value;
+  var p2 = toEnDigits($('#uPlateP2').value).replace(/\D/g, '');
+  var pv = toEnDigits($('#uPlateProv').value).replace(/\D/g, '');
+  var txt = (p1 && p2) ? (p1 + pl + p2 + (pv ? ' ایران ' + pv : '')) : '—';
+  el.textContent = 'در پروفایل ثبت می‌شود: ' + pd(txt);
 }
 function plateFromInputs(){
   if(!document.getElementById('uPlateP1')) return undefined; /* فیلد خاموش است */
@@ -3254,7 +3310,8 @@ function plateFromInputs(){
   var pl = $('#uPlateL').value;
   var p2 = toEnDigits($('#uPlateP2').value).replace(/\D/g, '').slice(0, 3);
   var pv = toEnDigits($('#uPlateProv').value).replace(/\D/g, '').slice(0, 2);
-  if(!p1 && !p2 && !pv) return '';
+  /* پلاک اصلی خالی → بدون پلاک ذخیره می‌شود (کد استان تنها پلاک نیست) */
+  if(!p1 && !p2) return '';
   if(!(p1 && p2)){ toast('پلاک کامل نیست — هر دو بخش عددی را وارد کنید (یا خالی بگذارید)'); return null; }
   return p1 + pl + p2 + (pv ? ' ایران ' + pv : '');
 }
@@ -3276,6 +3333,7 @@ function saveUnit(unitId){
   if(plateResult === null) return; /* پلاک ناقص */
   if(plateResult !== undefined) rec.carPlate = plateResult;
   rec.carType = $('#uCarType') ? $('#uCarType').value.trim() : (rec.carType || '');
+  rec.carColor = $('#uCarColor') ? $('#uCarColor').value.trim() : (rec.carColor || '');
   rec.chargeOverride = $('#uCharge').value.trim() === '' ? null : parseNum($('#uCharge').value);
   rec.openingDebt = parseNum($('#uOpenDebt').value);
   rec.parking = $('#uParking') ? $('#uParking').value.trim() : (rec.parking || '');
@@ -3724,6 +3782,18 @@ function exportDebtsCSV(){
     rows.push([u.no, u.label, currentOwnerName(u), st, u.tenancy === 'empty' ? 0 : (u.persons || 1), u.carPlate || '', u.carType || '', u.cards || '', b, b > 0 ? 'بدهکار' : b < 0 ? 'بستانکار' : 'تسویه']);
   }
   downloadFile('bedehi-vahedha.csv', rows.map(function(r){ return r.map(csvCell).join(','); }).join('\n'));
+}
+/* خروجی اکسل پلاک خودروها */
+function exportPlatesCSV(){
+  var rows = [['شماره واحد','نام (ساکن/مالک)','پلاک','نوع خودرو','رنگ','تلفن ساکن','تلفن مالک']];
+  var us = state.units.slice().sort(function(a, b){ return a.no - b.no; });
+  for(var i = 0; i < us.length; i++){
+    var u = us[i];
+    if(u.active === false) continue;
+    if(!u.carPlate && !u.carType && !u.carColor) continue;
+    rows.push([u.no, u.label || u.ownerName || '', u.carPlate || '', u.carType || '', u.carColor || '', u.phone || '', u.ownerPhone || '']);
+  }
+  downloadFile('plakha-khodro.csv', rows.map(function(r){ return r.map(csvCell).join(','); }).join('\n'));
 }
 function receiptPurposeCsv(pay){
   if(pay.purpose === 'share'){

@@ -292,16 +292,22 @@ select.inp{ appearance:none; background-image:linear-gradient(45deg, transparent
 .rowitem > svg{ width:19px; height:19px; color:var(--muted); flex:none; }
 /* کارت پروفایل واحد */
 .prof-grid{ display:grid; grid-template-columns:1fr 1fr; gap:9px 16px; }
-/* پلاک ایرانی بصری */
-.plate-box{ display:flex; align-items:stretch; gap:5px; direction:ltr; background:#fff; border:2.5px solid #17181c; border-radius:9px; padding:5px; max-width:320px; box-shadow:0 1px 3px rgba(0,0,0,.18); }
-.plate-flag{ width:24px; flex:none; display:flex; flex-direction:column; border-radius:3px; overflow:hidden; border:1px solid #d0d0d0; }
-.plate-flag i{ display:block; flex:1; }
+/* پلاک ایرانی بصری — هماهنگ با تم: یک سطح، بدون جعبه تودرتو */
+.plate-box{ display:flex; align-items:center; direction:ltr; background:#fff; border:2px solid #2f3440; border-radius:12px; padding:4px 7px; max-width:330px; box-shadow:var(--shadow); }
+.plate-flag{ width:25px; flex:none; display:flex; flex-direction:column; border-radius:4px; overflow:hidden; border:1px solid #d8dce3; }
+.plate-flag i{ display:block; height:5px; font-style:normal; }
 .plate-flag .pf-g{ background:#239f40; } .plate-flag .pf-w{ background:#fff; } .plate-flag .pf-r{ background:#da0000; }
-.plate-flag .pf-t{ font-size:5.5px; font-weight:800; color:#111; text-align:center; line-height:1.25; padding:2px 0 3px; background:#fff; font-style:normal; }
-.plate-main{ display:flex; align-items:center; gap:3px; border:1.5px solid #2a2b30; border-radius:6px; padding:4px; flex:1; }
-.plate-in{ width:44px; text-align:center; font-weight:800; font-size:16px; padding:5px 2px; border:1px solid #c9c9c9; border-radius:4px; background:#fff; }
-.plate-letter{ width:48px; text-align:center; font-weight:800; font-size:15px; padding:5px 2px; border:1px solid #c9c9c9; border-radius:4px; background:#fff; }
-.plate-prov{ width:40px; flex:none; align-self:center; text-align:center; font-weight:800; font-size:16px; padding:5px 2px; border:1.5px solid #2a2b30; border-radius:6px; background:#fff; }
+.plate-flag .pf-t{ font-size:5.5px; font-weight:800; color:#111; text-align:center; line-height:1.2; padding:2px 0; background:#fff; }
+.plate-main{ display:flex; align-items:center; justify-content:center; flex:1; padding:0 3px; }
+.plate-in, .plate-letter, .plate-prov{ background:transparent; border:none; text-align:center; font-weight:800; font-size:17px; color:#111827; padding:9px 0; outline:none; font-family:inherit; }
+.plate-in{ width:54px; }
+.plate-letter{ width:58px; appearance:none; -webkit-appearance:none; cursor:pointer; position:relative; }
+.plate-letter-wrap{ position:relative; display:flex; align-items:center; }
+.plate-letter-wrap::after{ content:'▾'; position:absolute; right:6px; font-size:10px; color:#6b7280; pointer-events:none; }
+.plate-in:focus, .plate-letter:focus, .plate-prov:focus{ background:#e8f6f3; border-radius:7px; }
+.plate-sep{ width:0; align-self:stretch; margin:5px 2px; border-left:2px solid #2f3440; border-radius:2px; }
+.plate-prov{ width:46px; flex:none; }
+.plate-preview{ font-size:11px; color:var(--muted); margin-top:5px; min-height:14px; }
 .pcell{
   display:flex; align-items:baseline; justify-content:space-between; gap:8px;
   border-bottom:1px dashed var(--line); padding-bottom:6px; font-size:12.5px; min-width:0;
