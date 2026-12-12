@@ -14,7 +14,7 @@ function renderUnits(){
 
   h += '<div class="sec-title"><h2>واحدهای فعال (' + pd(activeUnits().length) + ')</h2>' +
     '<span style="display:flex;gap:6px">' +
-    '<button class="btn sm ghost" onclick="copyPlates()">' + ic('copy') + ' پلاک‌ها</button>' +
+    (feat('cars') ? '<button class="btn sm ghost" onclick="copyPlates()">' + ic('copy') + ' پلاک‌ها</button>' : '') +
     '<button class="btn sm ghost" onclick="unitModal()">' + ic('plus') + ' افزودن</button></span></div>';
 
   if(!us.length){
@@ -33,7 +33,7 @@ function renderUnits(){
         sub = 'خالی' + (u.ownerName ? ' · مالک: ' + esc(u.ownerName) : ' · مالک نامشخص');
       } else {
         sub = (u.tenancy === 'tenant' ? 'مستأجر' : 'مالک ساکن') + ' · ' + pd(u.persons || 1) + ' نفر';
-        if(u.carPlate) sub += ' · ' + esc(u.carPlate);
+        if(feat('cars') && u.carPlate) sub += ' · ' + esc(u.carPlate);
         if(u.parking) sub += ' · پارکینگ ' + esc(u.parking);
         if(u.storage) sub += ' · انباری ' + esc(u.storage);
       }
@@ -143,8 +143,7 @@ function renderUnitSheet(){
     pcellHtml('ساکن', esc(curRes)) +
     pcellHtml('وضعیت', tenTxt) +
     pcellHtml('نفرات', (u.tenancy === 'empty' ? '—' : pd(u.persons || 1) + ' نفر')) +
-    pcellHtml('خودرو', u.carType ? esc(u.carType) : '—') +
-    pcellHtml('پلاک', u.carPlate ? esc(u.carPlate) : '—') +
+    (feat('cars') ? pcellHtml('خودرو', u.carType ? esc(u.carType) : '—') + pcellHtml('پلاک', u.carPlate ? esc(u.carPlate) : '—') : '') +
     pcellHtml('پارکینگ', u.parking ? esc(u.parking) : '—') +
     pcellHtml('انباری', u.storage ? esc(u.storage) : '—') +
     pcellHtml('کارت بانکی', cardsShort(u)) +
@@ -411,7 +410,7 @@ function receiptModal(unitId, monthKey, payId){
   }
 
   var h = modalHead(pay ? 'ویرایش دریافت' : 'ثبت دریافت') +
-    (!pay ? '<div class="card" style="margin-bottom:12px;padding:11px 12px">' +
+    (!pay && feat('sms') ? '<div class="card" style="margin-bottom:12px;padding:11px 12px">' +
     '<div class="t2" style="margin-bottom:7px;display:flex;align-items:center;gap:6px">' + ic('zap') + ' <b>تشخیص خودکار از پیام بانک</b></div>' +
     '<div class="frow" style="align-items:flex-end">' +
     '<div class="field" style="margin:0;flex:1"><input class="inp num" id="pSms" placeholder="پیام واریز یا شماره کارت را این‌جا پیست کنید…"></div>' +
@@ -420,9 +419,9 @@ function receiptModal(unitId, monthKey, payId){
     '<div class="field"><label>واحد</label><select class="inp" id="pUnit" onchange="rcptUnitChanged()">' + uopts + '</select></div>' +
     '<div class="field"><label>این دریافت بابت چیست؟</label><div class="seg" id="pPurposeSeg">' +
     '<button type="button" class="' + (purpose === 'charge' ? 'sel' : '') + '" data-v="charge" onclick="setRcptPurpose(\'charge\')">شارژ ماهانه</button>' +
-    '<button type="button" class="' + (purpose === 'entry' ? 'sel' : '') + '" data-v="entry" onclick="setRcptPurpose(\'entry\')">سهم ورودی</button>' +
-    '<button type="button" class="' + (purpose === 'share' ? 'sel' : '') + '" data-v="share" onclick="setRcptPurpose(\'share\')">سهم آب و برق</button>' +
-    '<button type="button" class="' + (purpose === 'reason' ? 'sel' : '') + '" data-v="reason" onclick="setRcptPurpose(\'reason\')">جمع‌آوری ویژه</button>' +
+    (feat('entry') ? '<button type="button" class="' + (purpose === 'entry' ? 'sel' : '') + '" data-v="entry" onclick="setRcptPurpose(\'entry\')">سهم ورودی</button>' : '') +
+    (feat('shares') ? '<button type="button" class="' + (purpose === 'share' ? 'sel' : '') + '" data-v="share" onclick="setRcptPurpose(\'share\')">سهم آب و برق</button>' : '') +
+    (feat('reasons') ? '<button type="button" class="' + (purpose === 'reason' ? 'sel' : '') + '" data-v="reason" onclick="setRcptPurpose(\'reason\')">جمع‌آوری ویژه</button>' : '') +
     '<button type="button" class="' + (purpose === 'onAccount' ? 'sel' : '') + '" data-v="onAccount" onclick="setRcptPurpose(\'onAccount\')">بستانکار عمومی</button>' +
     '</div></div>' +
     '<div class="field" id="pMonthBox"' + (purpose === 'charge' ? '' : ' style="display:none"') + '><label>بابت ماه</label>' +

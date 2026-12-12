@@ -3,6 +3,22 @@
 function renderMore(){
   var h = '';
 
+  /* ---- امکانات برنامه (فعال/غیرفعال) ---- */
+  h += '<div class="card"><h3>' + ic('sliders') + ' امکانات برنامه</h3>' +
+    '<div class="tiny muted" style="margin-bottom:10px">هر امکان را می‌توانید روشن یا خاموش کنید. داده‌های قبلی حفظ می‌شوند؛ فقط منوی مربوطه پنهان می‌شود.</div>' +
+    '<div class="rowlist">';
+  for(var fi = 0; fi < FEATS.length; fi++){
+    var ft = FEATS[fi], on = feat(ft.id);
+    h += '<div class="rowitem" style="cursor:default">' +
+      '<div class="grow"><div class="t1" style="font-size:14px">' + esc(ft.name) + '</div>' +
+      '<div class="t2">' + esc(ft.desc) + '</div></div>' +
+      '<div class="seg" style="flex-shrink:0">' +
+      '<button type="button" class="' + (on ? 'sel' : '') + '" onclick="setFeat(\'' + ft.id + '\',true)">روشن</button>' +
+      '<button type="button" class="' + (!on ? 'sel' : '') + '" onclick="setFeat(\'' + ft.id + '\',false)">خاموش</button>' +
+      '</div></div>';
+  }
+  h += '</div></div>';
+
   /* ---- راهنمای گرافیکی ---- */
   h += '<div class="card"><h3>' + ic('info') + ' راهنمای برنامه</h3>' +
     '<div class="tiny muted" style="margin-bottom:10px">همه امکانات، قدم‌به‌قدم و با مثال — «چطور آب‌بها را وصول کنم؟»، «واریز یک‌جای چندماهه»، همگام‌سازی و…</div>' +
@@ -421,7 +437,7 @@ function buildSettingsCard(){
   }
 
   /* دلایل سفارشی دریافت */
-  if(canManage()){
+  if(canManage() && feat('reasons')){
     var rlist = activeReasons().sort(function(a, b){ return (b.ts||0) - (a.ts||0); });
     var rrows = '';
     for(var rr = 0; rr < rlist.length; rr++){

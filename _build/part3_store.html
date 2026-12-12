@@ -422,6 +422,26 @@ function billableUnits(){
   for(var i = 0; i < a.length; i++) if(a[i].tenancy !== 'empty') r.push(a[i]);
   return r;
 }
+/* ---- امکانات قابل خاموش/روشن (فقط UI؛ محاسبات داده موجود را دست نمی‌زنند) ---- */
+var FEATS = [
+  { id:'shares',  name:'آب‌بها و مطالبات از واحدها', desc:'تعریف سهم قابل تقسیم (قبض آب و…) و وصول آن از واحدها' },
+  { id:'entry',   name:'سهم ورودی',                  desc:'دریافت مبلغ ورودی واحد هنگام سکونت جدید' },
+  { id:'reasons', name:'جمع‌آوری ویژه و دلایل دریافت', desc:'دریافت برای خرید یا کار خاص با عنوان دلخواه' },
+  { id:'cars',    name:'خودرو و پلاک',               desc:'فیلد پلاک و نوع خودرو در پروفایل واحدها و کپی فهرست پلاک‌ها' },
+  { id:'sms',     name:'تشخیص خودکار واریز از پیام بانک', desc:'پیست پیام بانک در فرم دریافت برای پریدن مبلغ و تاریخ' }
+];
+function feat(n){
+  var f = state.settings.features;
+  return !f || f[n] !== false;
+}
+function setFeat(n, on){
+  state.settings.features = state.settings.features || {};
+  state.settings.features[n] = !!on;
+  state.settings.ts = Date.now();
+  save();
+  renderCurrent();
+  toast(on ? 'امکان فعال شد ✓' : 'امکان غیرفعال شد');
+}
 function expShare(exp, u){
   if(exp.split === 'units'){
     var ids = exp.unitIds || [];
