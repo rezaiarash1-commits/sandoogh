@@ -110,6 +110,28 @@ function migrateState(){
     var m2 = state.months[k2];
     if(!m2.dues) m2.dues = {};
   }
+  /* واحدهایی که سکونت‌شان پایان یافته (tenEnd گذشته) → خالی + آرشیو در سابقه مستأجرین */
+  var tN = jToday(), tNowN = tN.jy * 10000 + tN.jm * 100 + tN.jd;
+  for(var un = 0; un < state.units.length; un++){
+    var uu = state.units[un];
+    if(uu.tenancy !== 'tenant' || !uu.tenEnd) continue;
+    if(uu.tenEnd.y * 10000 + uu.tenEnd.m * 100 + uu.tenEnd.d > tNowN) continue;
+    if(!uu.pastTenancies) uu.pastTenancies = [];
+    var nmN = uu.tenantName || uu.label || '';
+    var dupN = false;
+    for(var pj = 0; pj < uu.pastTenancies.length; pj++){
+      var peN = uu.pastTenancies[pj];
+      if(peN.name === nmN && peN.tenEnd && peN.tenEnd.y === uu.tenEnd.y && peN.tenEnd.m === uu.tenEnd.m && peN.tenEnd.d === uu.tenEnd.d){ dupN = true; break; }
+    }
+    if(!dupN && nmN) uu.pastTenancies.push({ name: nmN, tenancy: 'tenant', tenStart: uu.tenStart || null, tenEnd: uu.tenEnd, ts: Date.now() });
+    uu.tenancy = 'empty';
+    uu.tenantName = null;
+    uu.tenStart = null;
+    uu.tenEnd = null;
+    uu.label = uu.ownerName || '';
+    uu.ts = Date.now();
+    changed = true;
+  }
   if(changed) state.version = 2;
 }
 var _saveT = null;

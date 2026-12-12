@@ -1,5 +1,5 @@
 /* Service Worker - صندوق ساختمان */
-var CACHE = 'block-fund-v6';
+var CACHE = 'block-fund-v7';
 var ASSETS = [
   './',
   './index.html',

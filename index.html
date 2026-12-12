@@ -739,6 +739,28 @@ function migrateState(){
     var m2 = state.months[k2];
     if(!m2.dues) m2.dues = {};
   }
+  /* واحدهایی که سکونت‌شان پایان یافته (tenEnd گذشته) → خالی + آرشیو در سابقه مستأجرین */
+  var tN = jToday(), tNowN = tN.jy * 10000 + tN.jm * 100 + tN.jd;
+  for(var un = 0; un < state.units.length; un++){
+    var uu = state.units[un];
+    if(uu.tenancy !== 'tenant' || !uu.tenEnd) continue;
+    if(uu.tenEnd.y * 10000 + uu.tenEnd.m * 100 + uu.tenEnd.d > tNowN) continue;
+    if(!uu.pastTenancies) uu.pastTenancies = [];
+    var nmN = uu.tenantName || uu.label || '';
+    var dupN = false;
+    for(var pj = 0; pj < uu.pastTenancies.length; pj++){
+      var peN = uu.pastTenancies[pj];
+      if(peN.name === nmN && peN.tenEnd && peN.tenEnd.y === uu.tenEnd.y && peN.tenEnd.m === uu.tenEnd.m && peN.tenEnd.d === uu.tenEnd.d){ dupN = true; break; }
+    }
+    if(!dupN && nmN) uu.pastTenancies.push({ name: nmN, tenancy: 'tenant', tenStart: uu.tenStart || null, tenEnd: uu.tenEnd, ts: Date.now() });
+    uu.tenancy = 'empty';
+    uu.tenantName = null;
+    uu.tenStart = null;
+    uu.tenEnd = null;
+    uu.label = uu.ownerName || '';
+    uu.ts = Date.now();
+    changed = true;
+  }
   if(changed) state.version = 2;
 }
 var _saveT = null;
@@ -3358,6 +3380,23 @@ function saveUnit(unitId){
       } else {
         rec.tenEnd = null;
       }
+      /* پایان سکونت (تاریخ گذشته یا امروز) → واحد «خالی» + آرشیو دوره در سابقه مستأجرین */
+      var tNowU = jToday();
+      if(rec.tenEnd && (rec.tenEnd.y * 10000 + rec.tenEnd.m * 100 + rec.tenEnd.d) <= (tNowU.jy * 10000 + tNowU.jm * 100 + tNowU.jd)){
+        if(!rec.pastTenancies) rec.pastTenancies = [];
+        var dupT = false;
+        for(var pt = 0; pt < rec.pastTenancies.length; pt++){
+          var peT = rec.pastTenancies[pt];
+          if(peT.name === rec.label && peT.tenEnd && peT.tenEnd.y === rec.tenEnd.y && peT.tenEnd.m === rec.tenEnd.m && peT.tenEnd.d === rec.tenEnd.d){ dupT = true; break; }
+        }
+        if(!dupT && rec.label) rec.pastTenancies.push({ name: rec.label, tenancy: 'tenant', tenStart: rec.tenStart, tenEnd: rec.tenEnd, ts: Date.now() });
+        rec.tenancy = 'empty';
+        rec.tenantName = null;
+        rec.tenStart = null;
+        rec.tenEnd = null;
+        rec.label = rec.ownerName || '';
+        window._unitConvertedEmpty = true;
+      }
     } else {
       rec.tenantName = null;
       rec.tenStart = null;
@@ -3366,7 +3405,9 @@ function saveUnit(unitId){
   }
   rec.ts = Date.now(); /* برای merge همگام‌سازی */
   ensureAllMonths();
-  save(); closeModal(); toast('پروفایل واحد ذخیره شد ✓');
+  save(); closeModal();
+  toast(window._unitConvertedEmpty ? 'ذخیره شد — واحد «خالی» شد و دوره سکونت در سابقه نگه‌داری شد ✓' : 'پروفایل واحد ذخیره شد ✓');
+  window._unitConvertedEmpty = false;
   renderAll(); if(openUnitId){ openUnitId = rec.id; renderUnitSheet(); }
 }
 function deactivateUnit(unitId){
