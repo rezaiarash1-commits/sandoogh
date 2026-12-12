@@ -392,7 +392,7 @@ function unitBalance(u){
   }
   for(i = 0; i < state.payments.length; i++){
     var p = state.payments[i];
-    if(p.unitId === u.id && (p.purpose === 'onAccount' || p.purpose === 'reason')) bal -= p.amount;
+    if(p.unitId === u.id && (p.purpose === 'onAccount' || p.purpose === 'reason' || p.purpose === 'entry')) bal -= p.amount;
   }
   return bal;
 }
@@ -427,10 +427,17 @@ function expShare(exp, u){
     var ids = exp.unitIds || [];
     return ids.indexOf(u.id) >= 0 ? exp.amount / Math.max(1, ids.length) : 0;
   }
+  /* سهم آب/برق ساکنین: فقط واحدهای پر (غیرخالی) */
+  if(exp.kind === 'utility'){
+    var bu = billableUnits(), tot = 0, i, hit = false;
+    for(i = 0; i < bu.length; i++) if(bu[i].id === u.id) hit = true;
+    return hit ? exp.amount / Math.max(1, bu.length) : 0;
+  }
   return exp.amount / Math.max(1, activeUnits().length);
 }
 function splitLabel(exp){
   if(exp.split === 'units') return 'تقسیم بین ' + pd((exp.unitIds||[]).length) + ' واحد مشخص';
+  if(exp.kind === 'utility') return 'تقسیم متساوی بین ' + pd(billableUnits().length) + ' واحد پر';
   return 'تقسیم متساوی بین ' + pd(activeUnits().length) + ' واحد';
 }
 var CATS = [

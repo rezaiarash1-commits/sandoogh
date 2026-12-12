@@ -183,12 +183,13 @@ function receiptPurposeCsv(pay){
   if(pay.purpose === 'share'){
     var sh = null;
     for(var i = 0; i < (state.shares||[]).length; i++) if(state.shares[i].id === pay.shareId) sh = state.shares[i];
-    return sh ? (sh.title + ' ' + monthLabel(sh.period)) : 'سهم مطالبات';
+    return sh ? (sh.title + ' ' + monthLabel(sh.period)) : 'سهم آب و برق';
   }
   if(pay.purpose === 'reason'){
     var rs = reasonById(pay.reasonId);
-    return rs ? rs.title : 'دلیل سفارشی';
+    return rs ? rs.title : 'جمع‌آوری ویژه';
   }
+  if(pay.purpose === 'entry') return 'سهم ورودی';
   if(pay.purpose === 'onAccount') return 'بستانکار عمومی';
   return 'شارژ ' + monthLabel(pay.month || pay.forMonth);
 }

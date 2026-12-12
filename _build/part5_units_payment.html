@@ -211,12 +211,13 @@ function receiptPurposeText(pay){
   if(pay.purpose === 'share'){
     var sh = null;
     for(var i = 0; i < (state.shares || []).length; i++) if(state.shares[i].id === pay.shareId) sh = state.shares[i];
-    return 'بابت ' + (sh ? esc(sh.title) + ' ' + monthLabel(sh.period) : 'سهم مطالبات');
+    return 'بابت ' + (sh ? esc(sh.title) + ' ' + monthLabel(sh.period) : 'سهم آب و برق');
   }
   if(pay.purpose === 'reason'){
     var rs = reasonById(pay.reasonId);
-    return 'بابت ' + (rs ? esc(rs.title) : 'دلیل سفارشی');
+    return 'بابت ' + (rs ? esc(rs.title) : 'جمع‌آوری ویژه');
   }
+  if(pay.purpose === 'entry') return 'بابت سهم ورودی';
   if(pay.purpose === 'onAccount') return 'بستانکار عمومی (حساب جاری واحد)';
   return 'بابت شارژ ' + monthLabel(pay.month || pay.forMonth);
 }
@@ -419,9 +420,10 @@ function receiptModal(unitId, monthKey, payId){
     '<div class="field"><label>واحد</label><select class="inp" id="pUnit" onchange="rcptUnitChanged()">' + uopts + '</select></div>' +
     '<div class="field"><label>این دریافت بابت چیست؟</label><div class="seg" id="pPurposeSeg">' +
     '<button type="button" class="' + (purpose === 'charge' ? 'sel' : '') + '" data-v="charge" onclick="setRcptPurpose(\'charge\')">شارژ ماهانه</button>' +
-    '<button type="button" class="' + (purpose === 'share' ? 'sel' : '') + '" data-v="share" onclick="setRcptPurpose(\'share\')">آب‌بها / مطالبات</button>' +
+    '<button type="button" class="' + (purpose === 'entry' ? 'sel' : '') + '" data-v="entry" onclick="setRcptPurpose(\'entry\')">سهم ورودی</button>' +
+    '<button type="button" class="' + (purpose === 'share' ? 'sel' : '') + '" data-v="share" onclick="setRcptPurpose(\'share\')">سهم آب و برق</button>' +
+    '<button type="button" class="' + (purpose === 'reason' ? 'sel' : '') + '" data-v="reason" onclick="setRcptPurpose(\'reason\')">جمع‌آوری ویژه</button>' +
     '<button type="button" class="' + (purpose === 'onAccount' ? 'sel' : '') + '" data-v="onAccount" onclick="setRcptPurpose(\'onAccount\')">بستانکار عمومی</button>' +
-    '<button type="button" class="' + (purpose === 'reason' ? 'sel' : '') + '" data-v="reason" onclick="setRcptPurpose(\'reason\')">دلیل دیگر</button>' +
     '</div></div>' +
     '<div class="field" id="pMonthBox"' + (purpose === 'charge' ? '' : ' style="display:none"') + '><label>بابت ماه</label>' +
     '<select class="inp" id="pMonth" onchange="rcptUnitChanged()">' + monthOptionsHtml(selMonth, false) + '</select>' + remainingInfo + '</div>' +

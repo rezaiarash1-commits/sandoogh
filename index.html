@@ -995,7 +995,7 @@ function unitBalance(u){
   }
   for(i = 0; i < state.payments.length; i++){
     var p = state.payments[i];
-    if(p.unitId === u.id && (p.purpose === 'onAccount' || p.purpose === 'reason')) bal -= p.amount;
+    if(p.unitId === u.id && (p.purpose === 'onAccount' || p.purpose === 'reason' || p.purpose === 'entry')) bal -= p.amount;
   }
   return bal;
 }
@@ -1030,10 +1030,17 @@ function expShare(exp, u){
     var ids = exp.unitIds || [];
     return ids.indexOf(u.id) >= 0 ? exp.amount / Math.max(1, ids.length) : 0;
   }
+  /* سهم آب/برق ساکنین: فقط واحدهای پر (غیرخالی) */
+  if(exp.kind === 'utility'){
+    var bu = billableUnits(), tot = 0, i, hit = false;
+    for(i = 0; i < bu.length; i++) if(bu[i].id === u.id) hit = true;
+    return hit ? exp.amount / Math.max(1, bu.length) : 0;
+  }
   return exp.amount / Math.max(1, activeUnits().length);
 }
 function splitLabel(exp){
   if(exp.split === 'units') return 'تقسیم بین ' + pd((exp.unitIds||[]).length) + ' واحد مشخص';
+  if(exp.kind === 'utility') return 'تقسیم متساوی بین ' + pd(billableUnits().length) + ' واحد پر';
   return 'تقسیم متساوی بین ' + pd(activeUnits().length) + ' واحد';
 }
 var CATS = [
@@ -1618,12 +1625,13 @@ function receiptPurposeText(pay){
   if(pay.purpose === 'share'){
     var sh = null;
     for(var i = 0; i < (state.shares || []).length; i++) if(state.shares[i].id === pay.shareId) sh = state.shares[i];
-    return 'بابت ' + (sh ? esc(sh.title) + ' ' + monthLabel(sh.period) : 'سهم مطالبات');
+    return 'بابت ' + (sh ? esc(sh.title) + ' ' + monthLabel(sh.period) : 'سهم آب و برق');
   }
   if(pay.purpose === 'reason'){
     var rs = reasonById(pay.reasonId);
-    return 'بابت ' + (rs ? esc(rs.title) : 'دلیل سفارشی');
+    return 'بابت ' + (rs ? esc(rs.title) : 'جمع‌آوری ویژه');
   }
+  if(pay.purpose === 'entry') return 'بابت سهم ورودی';
   if(pay.purpose === 'onAccount') return 'بستانکار عمومی (حساب جاری واحد)';
   return 'بابت شارژ ' + monthLabel(pay.month || pay.forMonth);
 }
@@ -1826,9 +1834,10 @@ function receiptModal(unitId, monthKey, payId){
     '<div class="field"><label>واحد</label><select class="inp" id="pUnit" onchange="rcptUnitChanged()">' + uopts + '</select></div>' +
     '<div class="field"><label>این دریافت بابت چیست؟</label><div class="seg" id="pPurposeSeg">' +
     '<button type="button" class="' + (purpose === 'charge' ? 'sel' : '') + '" data-v="charge" onclick="setRcptPurpose(\'charge\')">شارژ ماهانه</button>' +
-    '<button type="button" class="' + (purpose === 'share' ? 'sel' : '') + '" data-v="share" onclick="setRcptPurpose(\'share\')">آب‌بها / مطالبات</button>' +
+    '<button type="button" class="' + (purpose === 'entry' ? 'sel' : '') + '" data-v="entry" onclick="setRcptPurpose(\'entry\')">سهم ورودی</button>' +
+    '<button type="button" class="' + (purpose === 'share' ? 'sel' : '') + '" data-v="share" onclick="setRcptPurpose(\'share\')">سهم آب و برق</button>' +
+    '<button type="button" class="' + (purpose === 'reason' ? 'sel' : '') + '" data-v="reason" onclick="setRcptPurpose(\'reason\')">جمع‌آوری ویژه</button>' +
     '<button type="button" class="' + (purpose === 'onAccount' ? 'sel' : '') + '" data-v="onAccount" onclick="setRcptPurpose(\'onAccount\')">بستانکار عمومی</button>' +
-    '<button type="button" class="' + (purpose === 'reason' ? 'sel' : '') + '" data-v="reason" onclick="setRcptPurpose(\'reason\')">دلیل دیگر</button>' +
     '</div></div>' +
     '<div class="field" id="pMonthBox"' + (purpose === 'charge' ? '' : ' style="display:none"') + '><label>بابت ماه</label>' +
     '<select class="inp" id="pMonth" onchange="rcptUnitChanged()">' + monthOptionsHtml(selMonth, false) + '</select>' + remainingInfo + '</div>' +
@@ -2634,7 +2643,7 @@ function renderExpenses(){
       }
       h += '<div class="rowitem" onclick="expenseModal(' + qid(e.id) + ')">' +
         '<span class="avat gray"><span class="dot" style="background:' + c.color + '"></span></span>' +
-        '<div class="grow"><div class="t1">' + esc(e.title) + '</div>' +
+        '<div class="grow"><div class="t1">' + esc(e.title) + (e.kind === 'utility' ? ' <span class="badge b-info">آب/برق</span>' : '') + '</div>' +
         '<div class="t2">' + fmtJDate(e.y, e.m, e.d) + ' · ' + esc(c.name) + ' · از ' + esc(accountName(e.accountId)) + ' · ' + splitLabel(e) + extra + '</div></div>' +
         '<div class="side money neg">' + money(e.amount) + '</div></div>';
     }
@@ -2678,6 +2687,7 @@ function shareModeLabel(sh){
 
 var _expSplit = 'equal';
 var _expUnits = [];
+var _expKind = 'charge';
 function expenseModal(expId){
   var e = null;
   if(expId){
@@ -2691,19 +2701,26 @@ function expenseModal(expId){
   var accSel = e ? e.accountId : (activeAccounts()[0] ? activeAccounts()[0].id : '');
   _expSplit = (e && e.split === 'units') ? 'units' : 'equal';
   _expUnits = e && e.unitIds ? e.unitIds.slice() : [];
+  _expKind = e ? (e.kind || 'charge') : 'charge';
 
   var copts = '';
   for(var c = 0; c < CATS.length; c++) copts += '<option value="' + CATS[c].id + '"' + (CATS[c].id === cat ? ' selected' : '') + '>' + CATS[c].name + '</option>';
 
   var h = modalHead(e ? 'ویرایش هزینه' : 'ثبت هزینه جدید') +
-    '<div class="field"><label>عنوان هزینه</label><input class="inp" id="eTitle" value="' + esc(ttl) + '" placeholder="مثلاً قبض آب مشترک — پاییز"></div>' +
+    '<div class="field"><label>نوع هزینه</label><div class="seg" id="eKindSeg">' +
+    '<button type="button" class="' + (_expKind === 'charge' ? 'sel' : '') + '" data-v="charge" onclick="setExpKind(\'charge\')">هزینه از شارژ</button>' +
+    '<button type="button" class="' + (_expKind === 'utility' ? 'sel' : '') + '" data-v="utility" onclick="setExpKind(\'utility\')">سهم آب/برق ساکنین</button>' +
+    '</div><div class="tiny muted" style="margin-top:5px" id="eKindHint">' + expKindHint() + '</div></div>' +
+    '<div class="field"><label id="eTitleLbl">' + (_expKind === 'utility' ? 'عنوان (مثلاً قبض آب ساختمان)' : 'عنوان هزینه از شارژ') + '</label>' +
+    '<input class="inp" id="eTitle" value="' + esc(ttl) + '" list="eTitleSuggestions" placeholder="' + (_expKind === 'utility' ? 'مثلاً قبض آب مشترک — پاییز' : 'مثلاً نظافت بلوک، محوطه، آسانسور…') + '">' +
+    '<datalist id="eTitleSuggestions"><option value="نظافت بلوک"><option value="محوطه"><option value="آسانسور"><option value="نگهبانی"><option value="شماره‌گذاری و تعمیرات"><option value="قبض آب مشترک"><option value="قبض برق مشترک"><option value="قبض گاز مشترک"></datalist></div>' +
     '<div class="frow">' +
     '<div class="field"><label>مبلغ (تومان)</label><input class="inp num amt-in" id="eAmount" inputmode="decimal" data-words="1" value="' + (amt ? group3(String(amt)) : '') + '"><div class="inwords" id="eAmountWords"></div></div>' +
     '<div class="field"><label>دسته</label><select class="inp" id="eCat">' + copts + '</select></div></div>' +
     '<div class="field"><label>پرداخت از حساب</label><select class="inp" id="eAcc">' + accountOptionsHtml(accSel) + '</select></div>' +
     dateSelectsHtml('e', yy, mm, dd) +
     '<div class="field"><label>نحوه تقسیم بین واحدها (برای گزارش شفافیت)</label><div class="radio-row" id="eSplitRow">' +
-    '<span class="radio-pill' + (_expSplit === 'equal' ? ' sel' : '') + '" data-v="equal" onclick="setExpSplit(\'equal\')">متساوی بین همه</span>' +
+    '<span class="radio-pill' + (_expSplit === 'equal' ? ' sel' : '') + '" data-v="equal" onclick="setExpSplit(\'equal\')">' + (_expKind === 'utility' ? 'متساوی بین واحدهای پر' : 'متساوی بین همه') + '</span>' +
     '<span class="radio-pill' + (_expSplit === 'units' ? ' sel' : '') + '" data-v="units" onclick="setExpSplit(\'units\')">واحدهای مشخص</span>' +
     '</div></div>' +
     '<div class="field" id="eUnitsBox" style="display:none"><label>واحدهای مشمول را انتخاب کنید</label><div class="checklist" id="eUnitsList"></div></div>' +
@@ -2712,6 +2729,20 @@ function expenseModal(expId){
     '<button class="btn block" onclick="saveExpense(' + qid(e ? e.id : null) + ')">' + ic('check') + ' ذخیره</button>';
   openModal(h);
   renderExpUnitsList();
+}
+function expKindHint(){
+  return _expKind === 'utility'
+    ? 'سهم آب/برق: تقسیم بین واحدهای پر (واحد خالی سهم نمی‌گیرد).'
+    : 'از شارژ: هزینه‌های جاری ساختمان که از پول شارژ پرداخت می‌شود (محوطه، نظافت بلوک، آسانسور و…).';
+}
+function setExpKind(v){
+  _expKind = v;
+  $$('#eKindSeg button').forEach(function(b){ b.classList.toggle('sel', b.getAttribute('data-v') === v); });
+  var hint = $('#eKindHint'); if(hint) hint.textContent = expKindHint();
+  var lbl = $('#eTitleLbl');
+  if(lbl) lbl.textContent = v === 'utility' ? 'عنوان (مثلاً قبض آب ساختمان)' : 'عنوان هزینه از شارژ';
+  var eq = $('#eSplitRow .radio-pill[data-v="equal"]');
+  if(eq) eq.textContent = v === 'utility' ? 'متساوی بین واحدهای پر' : 'متساوی بین همه';
 }
 function setExpSplit(v){
   _expSplit = v;
@@ -2745,6 +2776,7 @@ function saveExpense(expId){
   var rec = {
     id: expId || uid(),
     title: title,
+    kind: _expKind,
     cat: $('#eCat').value,
     accountId: $('#eAcc').value,
     amount: amount,
@@ -3510,12 +3542,13 @@ function receiptPurposeCsv(pay){
   if(pay.purpose === 'share'){
     var sh = null;
     for(var i = 0; i < (state.shares||[]).length; i++) if(state.shares[i].id === pay.shareId) sh = state.shares[i];
-    return sh ? (sh.title + ' ' + monthLabel(sh.period)) : 'سهم مطالبات';
+    return sh ? (sh.title + ' ' + monthLabel(sh.period)) : 'سهم آب و برق';
   }
   if(pay.purpose === 'reason'){
     var rs = reasonById(pay.reasonId);
-    return rs ? rs.title : 'دلیل سفارشی';
+    return rs ? rs.title : 'جمع‌آوری ویژه';
   }
+  if(pay.purpose === 'entry') return 'سهم ورودی';
   if(pay.purpose === 'onAccount') return 'بستانکار عمومی';
   return 'شارژ ' + monthLabel(pay.month || pay.forMonth);
 }
