@@ -324,7 +324,34 @@ function ensureMonth(k){
 }
 function ensureAllMonths(){
   var ms = monthList();
-  for(var i = 0; i < ms.length; i++) ensureMonth(ms[i]);
+  var fresh = [];
+  for(var i = 0; i < ms.length; i++){
+    if(!state.months[ms[i]]) fresh.push(ms[i]);
+    ensureMonth(ms[i]);
+  }
+  /* بستانکار عمومی (پیش‌پرداخت/مازاد) هر واحد، در ماه تازه به شارژ همان ماه منتقل می‌شود */
+  for(var f = 0; f < fresh.length; f++) applyCreditsToMonth(fresh[f]);
+}
+/* مصرف بستانکار عمومی واحد برای شارژ ماه k — با شناسه قطعی تا در ادغام دوگانه نشود */
+function applyCreditsToMonth(k){
+  for(var i = 0; i < state.units.length; i++){
+    var u = state.units[i];
+    if(u.active === false) continue;
+    var pid = 'auto-' + u.id + '-' + k, exists = false;
+    for(var x = 0; x < state.payments.length; x++) if(state.payments[x].id === pid){ exists = true; break; }
+    if(exists) continue;
+    var due = unitDue(k, u) - paidInMonth(u.id, k);
+    if(due <= 0) continue;
+    var credit = 0;
+    for(var p = 0; p < state.payments.length; p++){
+      var pm = state.payments[p];
+      if(pm.unitId === u.id && (pm.purpose || 'charge') === 'onAccount') credit += pm.amount;
+    }
+    if(credit <= 0) continue;
+    var take = Math.min(due, credit);
+    var t = jToday();
+    state.payments.push({ id: 'auto-' + u.id + '-' + k, unitId: u.id, accountId: (activeAccounts()[0] ? activeAccounts()[0].id : ''), amount: take, purpose: 'charge', month: k, forMonth: k, shareId: null, reasonId: null, y: t.jy, m: t.jm, d: t.jd, note: 'اعمال خودکار بستانکار', ts: Date.now() });
+  }
 }
 function unitDue(k, u){
   var m = state.months[k];

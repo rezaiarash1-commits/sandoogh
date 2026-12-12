@@ -542,10 +542,19 @@ function saveReceipt(payId){
   renderAll(); if(openUnitId) renderUnitSheet();
 }
 /* پخش خودکار مبلغ بین بدهی‌های عقب‌افتاده — هسته مشترک (برای ورود گروهی هم استفاده می‌شود) */
+/* ترتیب پخش ماه‌ها برای یک پرداخت: پرداختِ تاریخی اول بدهیِ ماه خودش را می‌بندد، بعد ماه‌های بعدی؛
+   پرداختِ روزِ ماه مثل قبل از قدیمی‌ترین عقب‌افتاده شروع می‌کند */
+function monthSeqFor(dt){
+  var ms = monthList(), cur = keyOf(jToday());
+  var own = mKey(dt.y, dt.m);
+  var iOwn = ms.indexOf(own);
+  if(own < cur && iOwn > 0) return ms.slice(iOwn).concat(ms.slice(0, iOwn));
+  return ms;
+}
 function splitIntoPayments(unitId, total, accId, dt, note){
   var u = unitById(unitId);
   if(!u || total <= 0) return 0;
-  var ms = monthList();
+  var ms = monthSeqFor(dt);
   var created = 0, remain = total;
   /* ۱) شارژ ماه‌ها از قدیمی به جدید */
   for(var i = 0; i < ms.length && remain > 0; i++){
@@ -758,22 +767,30 @@ function biMatchName(desc){
   if(bestHits === 1 && tokens.length === 1) return best;
   return null;
 }
+/* عدد از سلول اکسل: نماد علمی (8.41E7)، اعشاری (5700000.0)، جداکننده هزارگان */
+function xlsxNum(v){
+  var s = toEnDigits(v).trim();
+  var m = s.match(/^(-?[\d.,]+)[Ee]\+?(-?\d+)$/);
+  if(m) return Math.round(parseNum(m[1]) * Math.pow(10, parseInt(m[2], 10)));
+  return Math.round(parseNum(s));
+}
 /* جدول اکسل بانک → ردیف‌های بازبینی ورود گروهی */
 function biFromGrid(grid){
-  /* سرستون: ردیفی که هم واریز/برداشت دارد هم تاریخ */
+  /* سرستون با امتیاز: ردیفی که بیشترین کلیدواژه ستون را دارد (ردیف‌های خلاصه بالا حداکثر ۲) */
   var hRow = -1, col = { dep: -1, wd: -1, desc: -1, date: -1, type: -1 };
   var i, j;
   for(i = 0; i < Math.min(grid.length, 40); i++){
-    var c2 = { dep: -1, wd: -1, desc: -1, date: -1, type: -1 };
+    var c2 = { dep: -1, wd: -1, desc: -1, date: -1, type: -1 }, score = 0;
     for(j = 0; j < grid[i].length; j++){
       var hd = grid[i][j];
-      if(/واریز|بستانکار/.test(hd)) c2.dep = j;
-      if(/برداشت|بدهکار/.test(hd)) c2.wd = j;
-      if(/شرح/.test(hd)) c2.desc = j;
-      if(/تاریخ/.test(hd)) c2.date = j;
-      if(/نوع/.test(hd)) c2.type = j;
+      if(/واریز|بستانکار/.test(hd)){ c2.dep = j; score++; }
+      if(/برداشت|بدهکار/.test(hd)){ c2.wd = j; score++; }
+      if(/شرح/.test(hd)){ c2.desc = j; score++; }
+      if(/تاریخ/.test(hd)){ c2.date = j; score++; }
+      if(/مانده/.test(hd)){ c2.bal = j; score++; }
+      if(/نوع/.test(hd)){ c2.type = j; score++; }
     }
-    if((c2.dep >= 0 || c2.wd >= 0) && c2.date >= 0){ col = c2; hRow = i; break; }
+    if(score >= 3){ col = c2; hRow = i; break; }
   }
   if(hRow < 0){ toast('ستون‌های استاندارد (واریز/تاریخ) در فایل پیدا نشد'); return; }
   /* واحد پول: اگر «ریال» در فایل بود، به تومان تقسیم بر ۱۰ */
@@ -787,9 +804,9 @@ function biFromGrid(grid){
   var wds = 0;
   for(i = hRow + 1; i < grid.length; i++){
     var r2 = grid[i];
-    var dep = col.dep >= 0 && r2[col.dep] ? parseNum(toEnDigits(r2[col.dep]).replace(/[^\d]/g, '')) : 0;
+    var dep = col.dep >= 0 && r2[col.dep] ? xlsxNum(r2[col.dep]) : 0;
     if(!(dep > 0)){
-      if(col.wd >= 0 && r2[col.wd] && parseNum(toEnDigits(r2[col.wd]).replace(/[^\d]/g, '')) > 0) wds++;
+      if(col.wd >= 0 && r2[col.wd] && xlsxNum(r2[col.wd]) > 0) wds++;
       continue;
     }
     /* تاریخ: متن شمسی، یا عدد سریال اکسل */
@@ -939,9 +956,27 @@ function biSaveAll(){
   if(!_biRows.length){ toast('اول ردیف‌ها را بخوانید'); return; }
   var accId = $('#biAcc') ? $('#biAcc').value : (activeAccounts()[0] ? activeAccounts()[0].id : '');
   var doSplit = $('#biSplit') ? $('#biSplit').checked : true;
+  /* اگر پرداخت قدیمی‌تر از ماه شروع محاسبات در فایل است، پیشنهاد عقب‌کشیدن ماه شروع */
+  var minK = null;
+  for(var m = 0; m < _biRows.length; m++){
+    var rr = _biRows[m];
+    if(!rr.unitId || !(rr.amount > 0)) continue;
+    var kk = mKey(rr.date.y, rr.date.m);
+    if(!minK || kk < minK) minK = kk;
+  }
+  if(minK && state.settings.startMonth && minK < state.settings.startMonth){
+    if(confirm('در این فایل پرداختی قدیمی‌تر از ماه شروع محاسبات (' + pd(state.settings.startMonth) + ') هست.\nاگر ماه شروع به ' + pd(minK) + ' عقب برود، این پرداخت‌ها به شارژِ همان ماه‌های خودشان اختصاص می‌یابند.\nماه‌های جدید با شارژ پیش‌فرض ساخته می‌شوند (بعداً قابل اصلاح است). عقب برود؟')){
+      state.settings.startMonth = minK;
+      ensureAllMonths();
+    }
+  }
   var created = 0, skipped = 0;
-  for(var i = 0; i < _biRows.length; i++){
-    var r = _biRows[i];
+  /* ثبت به‌ترتیب زمانی (قدیم→جدید) تا هر پرداخت تاریخی اول بدهی ماه خودش را ببندد */
+  var rows = _biRows.slice().sort(function(a, b){
+    return (a.date.y * 10000 + a.date.m * 100 + a.date.d) - (b.date.y * 10000 + b.date.m * 100 + b.date.d);
+  });
+  for(var i = 0; i < rows.length; i++){
+    var r = rows[i];
     if(!r.unitId || !(r.amount > 0)){ skipped++; continue; }
     if(doSplit){
       created += splitIntoPayments(r.unitId, r.amount, accId, r.date, 'ورود گروهی');
