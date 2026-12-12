@@ -433,6 +433,16 @@ function ic(name, size){
 }
 
 /* ================= توابع کمکی ================= */
+/* تأیید درون‌برنامه‌ای — confirm() مرورگر در نسخه نصب‌شده (TWA) نمایش داده نمی‌شود */
+function uiConfirm(msg, onYes, opts){
+  var h = modalHead(opts && opts.title ? opts.title : 'تأیید') +
+    '<div class="card small" style="margin-bottom:14px;white-space:pre-wrap;line-height:1.9">' + esc(msg) + '</div>' +
+    '<div class="frow">' +
+    '<button class="btn ghost" style="flex:1" onclick="closeModal()">انصراف</button>' +
+    '<button class="btn' + (opts && opts.danger === false ? '' : ' red') + '" style="flex:1" id="uiConfYes">' + (opts && opts.yes ? opts.yes : 'تأیید') + '</button></div>';
+  openModal(h);
+  $('#uiConfYes').onclick = function(){ closeModal(); if(onYes) onYes(); };
+}
 function $(sel){ return document.querySelector(sel); }
 function $$(sel){ return Array.prototype.slice.call(document.querySelectorAll(sel)); }
 function esc(s){
@@ -2066,11 +2076,12 @@ function autoSplitReceipt(){
 }
 function deletePayment(payId){
   if(!canManage()) return;
-  if(!confirm('این دریافت حذف شود؟')) return;
-  state.payments = state.payments.filter(function(p){ return p.id !== payId; });
-  markDeleted('payments', payId);
-  save(); closeModal(); toast('دریافت حذف شد');
-  renderAll(); if(openUnitId) renderUnitSheet();
+  uiConfirm('این دریافت حذف شود؟', function(){
+    state.payments = state.payments.filter(function(p){ return p.id !== payId; });
+    markDeleted('payments', payId);
+    save(); closeModal(); toast('دریافت حذف شد');
+    renderAll(); if(openUnitId) renderUnitSheet();
+  });
 }
 
 /* ================= ورود گروهی دریافت‌ها (پیست اکسل / CSV بانک) ================= */
@@ -2241,16 +2252,24 @@ function biMatchName(desc){
   if(!nm) return null;
   return biMatchUnitName(nm[1]);
 }
+/* نرمال‌سازی متن برای تطبیق نام: ی/ک عربی → فارسی، نیم‌فاصله، فاصله اضافی */
+function biNorm(s){
+  return toEnDigits(s || '')
+    .replace(/ي/g, 'ی').replace(/ك/g, 'ک').replace(/ة/g, 'ه').replace(/ى/g, 'ی')
+    .replace(/[\u200c\u200f\u200e]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
 /* تطبیق مستقیم یک نام ساده با نام ساکن/مالک واحدها */
 function biMatchUnitName(name){
-  var tokens = toEnDigits(name || '').split(/\s+/).filter(function(w){
+  var tokens = biNorm(name).split(' ').filter(function(w){
     return w.length > 1 && !/^(مفرد|متاهل|خانم|آقای|جناب|سرکار)$/.test(w);
   });
   if(!tokens.length) return null;
   var best = null, bestHits = 0;
   for(var i = 0; i < state.units.length; i++){
     var u = state.units[i];
-    var full = toEnDigits([u.label, u.tenantName, u.ownerName].join(' '));
+    var full = biNorm([u.label, u.tenantName, u.ownerName].join(' '));
     if(!full.trim()) continue;
     var hits = 0;
     for(var k = 0; k < tokens.length; k++) if(full.indexOf(tokens[k]) >= 0) hits++;
@@ -2501,21 +2520,8 @@ function biSaveAll(){
   if(!_biRows.length){ toast('اول ردیف‌ها را بخوانید'); return; }
   var accId = $('#biAcc') ? $('#biAcc').value : (activeAccounts()[0] ? activeAccounts()[0].id : '');
   var doSplit = $('#biSplit') ? $('#biSplit').checked : true;
-  /* اگر پرداخت قدیمی‌تر از ماه شروع محاسبات در فایل است، پیشنهاد عقب‌کشیدن ماه شروع */
-  var minK = null;
-  for(var m = 0; m < _biRows.length; m++){
-    var rr = _biRows[m];
-    if(!rr.unitId || !(rr.amount > 0)) continue;
-    var kk = mKey(rr.date.y, rr.date.m);
-    if(!minK || kk < minK) minK = kk;
-  }
-  if(minK && state.settings.startMonth && minK < state.settings.startMonth){
-    if(confirm('در این فایل پرداختی قدیمی‌تر از ماه شروع محاسبات (' + pd(state.settings.startMonth) + ') هست.\nاگر ماه شروع به ' + pd(minK) + ' عقب برود، این پرداخت‌ها به شارژِ همان ماه‌های خودشان اختصاص می‌یابند.\nماه‌های جدید با شارژ پیش‌فرض ساخته می‌شوند (بعداً قابل اصلاح است). عقب برود؟')){
-      state.settings.startMonth = minK;
-      ensureAllMonths();
-    }
-  }
-  var created = 0, skipped = 0;
+  var created = 0, skipped = 0, histOld = 0;
+  var startK = state.settings.startMonth || null;
   /* ثبت به‌ترتیب زمانی (قدیم→جدید) تا هر پرداخت تاریخی اول بدهی ماه خودش را ببندد */
   var rows = _biRows.slice().sort(function(a, b){
     return (a.date.y * 10000 + a.date.m * 100 + a.date.d) - (b.date.y * 10000 + b.date.m * 100 + b.date.d);
@@ -2523,6 +2529,13 @@ function biSaveAll(){
   for(var i = 0; i < rows.length; i++){
     var r = rows[i];
     if(!r.unitId || !(r.amount > 0)){ skipped++; continue; }
+    var rowK = mKey(r.date.y, r.date.m);
+    /* واریز قدیمی‌تر از ماه شروع محاسبات → بستانکار عمومی (بدون ساخت ماه غلط) */
+    if(doSplit && startK && rowK < startK){
+      state.payments.push({ id:uid(), unitId:r.unitId, accountId:accId, amount:r.amount, purpose:'onAccount', month:null, forMonth:null, shareId:null, reasonId:null, y:r.date.y, m:r.date.m, d:r.date.d, note:'ورود گروهی · قدیمی‌تر از ماه شروع (' + pd(startK) + ')', ts:Date.now() });
+      created++; histOld++;
+      continue;
+    }
     if(doSplit){
       created += splitIntoPayments(r.unitId, r.amount, accId, r.date, 'ورود گروهی');
     } else {
@@ -2531,7 +2544,7 @@ function biSaveAll(){
     }
   }
   save(); closeModal();
-  toast(pd(created) + ' دریافت ثبت شد' + (skipped ? ' · ' + pd(skipped) + ' ردیف بدون واحد رد شد' : '') + ' ✓');
+  toast(pd(created) + ' دریافت ثبت شد' + (histOld ? ' · ' + pd(histOld) + ' واریز قدیمی به‌صورت بستانکار' : '') + (skipped ? ' · ' + pd(skipped) + ' ردیف بدون واحد رد شد' : '') + ' ✓');
   renderAll();
   if(created > 0) showTab('dashboard');
 }
@@ -2895,10 +2908,11 @@ function saveExpense(expId){
 }
 function deleteExpense(expId){
   if(!canManage()) return;
-  if(!confirm('این هزینه حذف شود؟')) return;
-  state.expenses = state.expenses.filter(function(e){ return e.id !== expId; });
-  markDeleted('expenses', expId);
-  save(); closeModal(); toast('هزینه حذف شد'); renderAll();
+  uiConfirm('این هزینه حذف شود؟', function(){
+    state.expenses = state.expenses.filter(function(e){ return e.id !== expId; });
+    markDeleted('expenses', expId);
+    save(); closeModal(); toast('هزینه حذف شد'); renderAll();
+  });
 }
 
 /* ================= آب‌بها و مطالبات (سهم‌ها) ================= */
@@ -3074,10 +3088,11 @@ function deleteShare(shareId){
   var hasRcpt = false;
   for(var i = 0; i < state.payments.length; i++) if(state.payments[i].shareId === shareId) hasRcpt = true;
   if(hasRcpt){ toast('ابتدا دریافت‌های این سهم را حذف کنید'); return; }
-  if(!confirm('این سهم حذف شود؟')) return;
-  state.shares = state.shares.filter(function(s){ return s.id !== shareId; });
-  markDeleted('shares', shareId);
-  save(); closeModal(); toast('سهم حذف شد'); renderAll();
+  uiConfirm('این سهم حذف شود؟', function(){
+    state.shares = state.shares.filter(function(s){ return s.id !== shareId; });
+    markDeleted('shares', shareId);
+    save(); closeModal(); toast('سهم حذف شد'); renderAll();
+  });
 }
 function shareDetailModal(shareId){
   var sh = null;
@@ -3251,9 +3266,10 @@ function deactivateUnit(unitId){
   if(!canManage()) return;
   var u = unitById(unitId);
   if(!u) return;
-  if(!confirm('واحد ' + pd(u.no) + ' غیرفعال شود؟ (از لیست شارژ حذف می‌شود ولی تاریخچه‌اش حفظ می‌شود)')) return;
-  u.active = false;
-  save(); closeModal(); toast('واحد غیرفعال شد'); renderAll(); closeUnit();
+  uiConfirm('واحد ' + pd(u.no) + ' غیرفعال شود؟ (از لیست شارژ حذف می‌شود ولی تاریخچه‌اش حفظ می‌شود)', function(){
+    u.active = false;
+    save(); closeModal(); toast('واحد غیرفعال شد'); renderAll(); closeUnit();
+  });
 }
 
 /* ================= حساب‌های بانکی و صندوق ================= */
@@ -3348,10 +3364,11 @@ function saveAccount(accId){
 function deleteAccount(accId){
   if(!canManage()) return;
   if(accountHasTx(accId)){ toast('این حساب تراکنش دارد و قابل حذف نیست'); return; }
-  if(!confirm('این حساب حذف شود؟')) return;
-  state.accounts = state.accounts.filter(function(a){ return a.id !== accId; });
-  markDeleted('accounts', accId);
-  save(); closeModal(); toast('حساب حذف شد'); renderAll();
+  uiConfirm('این حساب حذف شود؟', function(){
+    state.accounts = state.accounts.filter(function(a){ return a.id !== accId; });
+    markDeleted('accounts', accId);
+    save(); closeModal(); toast('حساب حذف شد'); renderAll();
+  });
 }
 
 /* --- انتقال وجه بین حساب‌ها --- */
@@ -3414,10 +3431,11 @@ function saveTransfer(trId){
 }
 function deleteTransfer(trId){
   if(!canManage()) return;
-  if(!confirm('این انتقال حذف شود؟')) return;
-  state.transfers = state.transfers.filter(function(t){ return t.id !== trId; });
-  markDeleted('transfers', trId);
-  save(); closeModal(); toast('انتقال حذف شد'); renderAll();
+  uiConfirm('این انتقال حذف شود؟', function(){
+    state.transfers = state.transfers.filter(function(t){ return t.id !== trId; });
+    markDeleted('transfers', trId);
+    save(); closeModal(); toast('انتقال حذف شد'); renderAll();
+  });
 }
 
 /* --- گردش حساب --- */
@@ -3586,7 +3604,11 @@ function renderMore(){
   /* ---- ناحیه خطر ---- */
   if(canManage()){
     h += '<div class="card"><h3>' + ic('alert') + ' ناحیه خطر</h3>' +
-      '<button class="btn red block" onclick="resetAll()">' + ic('trash') + ' پاک کردن همه داده‌ها (این گوشی)</button></div>';
+      '<div style="display:flex;flex-direction:column;gap:8px">' +
+      '<button class="btn block" style="background:var(--warn-soft,#fef3c7);color:#92400e" onclick="resetFinance()">' + ic('swap') + ' پاک‌سازی داده مالی (واحدها حفظ شوند)</button>' +
+      '<button class="btn red block" onclick="resetAll()">' + ic('trash') + ' پاک کردن همه داده‌ها (این گوشی)</button>' +
+      '</div>' +
+      '<div class="tiny muted" style="margin-top:8px">«پاک‌سازی داده مالی» برای وقتی است که دریافت/هزینه اشتباه وارد شده — واحدها و مشخصات نمی‌روند.</div></div>';
   }
 
   h += '<div class="card tiny muted" style="text-align:center">صندوق ساختمان · نسخه ۲٫۰<br>مدیریت مالی بلوک — با همگام‌سازی دو نفره و حساب‌های بانکی</div>';
@@ -3781,12 +3803,13 @@ function restoreBackup(){
       try{
         var data = JSON.parse(r.result);
         if(!data || !data.units || !data.settings) throw new Error('ساختار فایل معتبر نیست');
-        if(!confirm('با بازیابی این فایل، همه داده‌های فعلی جایگزین می‌شوند. مطمئن هستید؟')) return;
-        state = data;
-        migrateState();
-        save();
-        applyTheme(); renderHeader(); ensureAllMonths(); renderAll();
-        toast('بازیابی با موفقیت انجام شد ✓');
+        uiConfirm('با بازیابی این فایل، همه داده‌های فعلی جایگزین می‌شوند. مطمئن هستید؟', function(){
+          state = data;
+          migrateState();
+          save();
+          applyTheme(); renderHeader(); ensureAllMonths(); renderAll();
+          toast('بازیابی با موفقیت انجام شد ✓');
+        }, { title:'بازیابی پشتیبان' });
       }catch(e){ toast('خطا: فایل پشتیبان معتبر نیست'); }
     };
     r.readAsText(f);
@@ -3848,12 +3871,13 @@ function restoreSnapshot(i){
   try{ snaps = JSON.parse(localStorage.getItem(SNAPS_KEY) || '[]'); }catch(e){}
   var s = snaps[i];
   if(!s || !s.data || !s.data.units || !s.data.settings) return;
-  if(!confirm('وضعیت روز ' + s.day + ' جایگزین داده‌های فعلی شود؟')) return;
-  state = JSON.parse(JSON.stringify(s.data));
-  migrateState();
-  save();
-  applyTheme(); renderHeader(); ensureAllMonths(); renderAll();
-  toast('رونوشت روز ' + s.day + ' بازیابی شد ✓');
+  uiConfirm('وضعیت روز ' + s.day + ' جایگزین داده‌های فعلی شود؟', function(){
+    state = JSON.parse(JSON.stringify(s.data));
+    migrateState();
+    save();
+    applyTheme(); renderHeader(); ensureAllMonths(); renderAll();
+    toast('رونوشت روز ' + s.day + ' بازیابی شد ✓');
+  }, { title:'بازیابی رونوشت' });
 }
 
 /* --- تنظیمات --- */
@@ -3971,10 +3995,11 @@ function deleteReason(id){
   if(!canManage()) return;
   var r = reasonById(id);
   if(!r) return;
-  if(!confirm('دلیل «' + r.title + '» حذف شود؟ دریافت‌های قبلی با همین دلیل سر جایشان می‌مانند.')) return;
-  state.reasons = state.reasons.filter(function(x){ return x.id !== id; });
-  markDeleted('reasons', id);
-  save(); toast('دلیل حذف شد'); renderMore();
+  uiConfirm('دلیل «' + r.title + '» حذف شود؟ دریافت‌های قبلی با همین دلیل سر جایشان می‌مانند.', function(){
+    state.reasons = state.reasons.filter(function(x){ return x.id !== id; });
+    markDeleted('reasons', id);
+    save(); toast('دلیل حذف شد'); renderMore();
+  });
 }
 function setTheme(th){
   device.theme = th;
@@ -3982,11 +4007,29 @@ function setTheme(th){
 }
 function resetAll(){
   if(!canManage()) return;
-  if(!confirm('همه واحدها، دریافت‌ها، هزینه‌ها و حساب‌ها برای همیشه پاک می‌شوند. مطمئن هستید؟')) return;
-  if(!confirm('این کار قابل بازگشت نیست! واقعاً مطمئنید؟ (بهتر است اول پشتیبان بگیرید)')) return;
-  localStorage.removeItem(STORE_KEY);
-  state = defaultState();
-  save(); applyTheme(); renderHeader(); renderCurrent(); showWelcome();
+  uiConfirm('همه واحدها، دریافت‌ها، هزینه‌ها و حساب‌ها برای همیشه پاک می‌شوند. مطمئن هستید؟', function(){
+    uiConfirm('این کار قابل بازگشت نیست! واقعاً مطمئنید؟ (بهتر است اول پشتیبان بگیرید)', function(){
+      localStorage.removeItem(STORE_KEY);
+      state = defaultState();
+      save(); applyTheme(); renderHeader(); renderCurrent(); showWelcome();
+    }, { title:'تأیید نهایی' });
+  }, { title:'شروع دوباره' });
+}
+/* پاک‌سازی فقط داده مالی — واحدها و پروفایل‌ها حفظ می‌شوند */
+function resetFinance(){
+  if(!canManage()) return;
+  uiConfirm('همه دریافت‌ها، هزینه‌ها، سهم‌ها، انتقال‌ها و بدهی ماه‌ها پاک می‌شود؛ ولی واحدها، نام‌ها، کارت‌ها و پلاک‌ها حفظ می‌شوند.\nمناسب برای وقتی که داده اشتباه وارد شده و می‌خواهید از صفر مالی شروع کنید.', function(){
+    uiConfirm('داده مالی فعلی برای همیشه پاک می‌شود. مطمئنید؟ (واحدها نمی‌روند)', function(){
+      state.payments = [];
+      state.expenses = [];
+      state.shares = [];
+      state.transfers = [];
+      state.months = {};
+      ensureAllMonths();
+      save(); renderAll();
+      toast('داده مالی پاک شد — واحدها حفظ شدند ✓');
+    }, { title:'تأیید پاک‌سازی مالی' });
+  }, { title:'پاک‌سازی داده مالی' });
 }
 
 /* ================= همگام‌سازی دو نفره ================= */

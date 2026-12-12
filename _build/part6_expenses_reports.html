@@ -193,10 +193,11 @@ function saveExpense(expId){
 }
 function deleteExpense(expId){
   if(!canManage()) return;
-  if(!confirm('این هزینه حذف شود؟')) return;
-  state.expenses = state.expenses.filter(function(e){ return e.id !== expId; });
-  markDeleted('expenses', expId);
-  save(); closeModal(); toast('هزینه حذف شد'); renderAll();
+  uiConfirm('این هزینه حذف شود؟', function(){
+    state.expenses = state.expenses.filter(function(e){ return e.id !== expId; });
+    markDeleted('expenses', expId);
+    save(); closeModal(); toast('هزینه حذف شد'); renderAll();
+  });
 }
 
 /* ================= آب‌بها و مطالبات (سهم‌ها) ================= */
@@ -372,10 +373,11 @@ function deleteShare(shareId){
   var hasRcpt = false;
   for(var i = 0; i < state.payments.length; i++) if(state.payments[i].shareId === shareId) hasRcpt = true;
   if(hasRcpt){ toast('ابتدا دریافت‌های این سهم را حذف کنید'); return; }
-  if(!confirm('این سهم حذف شود؟')) return;
-  state.shares = state.shares.filter(function(s){ return s.id !== shareId; });
-  markDeleted('shares', shareId);
-  save(); closeModal(); toast('سهم حذف شد'); renderAll();
+  uiConfirm('این سهم حذف شود؟', function(){
+    state.shares = state.shares.filter(function(s){ return s.id !== shareId; });
+    markDeleted('shares', shareId);
+    save(); closeModal(); toast('سهم حذف شد'); renderAll();
+  });
 }
 function shareDetailModal(shareId){
   var sh = null;
@@ -549,7 +551,8 @@ function deactivateUnit(unitId){
   if(!canManage()) return;
   var u = unitById(unitId);
   if(!u) return;
-  if(!confirm('واحد ' + pd(u.no) + ' غیرفعال شود؟ (از لیست شارژ حذف می‌شود ولی تاریخچه‌اش حفظ می‌شود)')) return;
-  u.active = false;
-  save(); closeModal(); toast('واحد غیرفعال شد'); renderAll(); closeUnit();
+  uiConfirm('واحد ' + pd(u.no) + ' غیرفعال شود؟ (از لیست شارژ حذف می‌شود ولی تاریخچه‌اش حفظ می‌شود)', function(){
+    u.active = false;
+    save(); closeModal(); toast('واحد غیرفعال شد'); renderAll(); closeUnit();
+  });
 }

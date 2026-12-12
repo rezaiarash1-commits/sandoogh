@@ -91,10 +91,11 @@ function saveAccount(accId){
 function deleteAccount(accId){
   if(!canManage()) return;
   if(accountHasTx(accId)){ toast('این حساب تراکنش دارد و قابل حذف نیست'); return; }
-  if(!confirm('این حساب حذف شود؟')) return;
-  state.accounts = state.accounts.filter(function(a){ return a.id !== accId; });
-  markDeleted('accounts', accId);
-  save(); closeModal(); toast('حساب حذف شد'); renderAll();
+  uiConfirm('این حساب حذف شود؟', function(){
+    state.accounts = state.accounts.filter(function(a){ return a.id !== accId; });
+    markDeleted('accounts', accId);
+    save(); closeModal(); toast('حساب حذف شد'); renderAll();
+  });
 }
 
 /* --- انتقال وجه بین حساب‌ها --- */
@@ -157,10 +158,11 @@ function saveTransfer(trId){
 }
 function deleteTransfer(trId){
   if(!canManage()) return;
-  if(!confirm('این انتقال حذف شود؟')) return;
-  state.transfers = state.transfers.filter(function(t){ return t.id !== trId; });
-  markDeleted('transfers', trId);
-  save(); closeModal(); toast('انتقال حذف شد'); renderAll();
+  uiConfirm('این انتقال حذف شود؟', function(){
+    state.transfers = state.transfers.filter(function(t){ return t.id !== trId; });
+    markDeleted('transfers', trId);
+    save(); closeModal(); toast('انتقال حذف شد'); renderAll();
+  });
 }
 
 /* --- گردش حساب --- */

@@ -127,7 +127,11 @@ function renderMore(){
   /* ---- ناحیه خطر ---- */
   if(canManage()){
     h += '<div class="card"><h3>' + ic('alert') + ' ناحیه خطر</h3>' +
-      '<button class="btn red block" onclick="resetAll()">' + ic('trash') + ' پاک کردن همه داده‌ها (این گوشی)</button></div>';
+      '<div style="display:flex;flex-direction:column;gap:8px">' +
+      '<button class="btn block" style="background:var(--warn-soft,#fef3c7);color:#92400e" onclick="resetFinance()">' + ic('swap') + ' پاک‌سازی داده مالی (واحدها حفظ شوند)</button>' +
+      '<button class="btn red block" onclick="resetAll()">' + ic('trash') + ' پاک کردن همه داده‌ها (این گوشی)</button>' +
+      '</div>' +
+      '<div class="tiny muted" style="margin-top:8px">«پاک‌سازی داده مالی» برای وقتی است که دریافت/هزینه اشتباه وارد شده — واحدها و مشخصات نمی‌روند.</div></div>';
   }
 
   h += '<div class="card tiny muted" style="text-align:center">صندوق ساختمان · نسخه ۲٫۰<br>مدیریت مالی بلوک — با همگام‌سازی دو نفره و حساب‌های بانکی</div>';
@@ -322,12 +326,13 @@ function restoreBackup(){
       try{
         var data = JSON.parse(r.result);
         if(!data || !data.units || !data.settings) throw new Error('ساختار فایل معتبر نیست');
-        if(!confirm('با بازیابی این فایل، همه داده‌های فعلی جایگزین می‌شوند. مطمئن هستید؟')) return;
-        state = data;
-        migrateState();
-        save();
-        applyTheme(); renderHeader(); ensureAllMonths(); renderAll();
-        toast('بازیابی با موفقیت انجام شد ✓');
+        uiConfirm('با بازیابی این فایل، همه داده‌های فعلی جایگزین می‌شوند. مطمئن هستید؟', function(){
+          state = data;
+          migrateState();
+          save();
+          applyTheme(); renderHeader(); ensureAllMonths(); renderAll();
+          toast('بازیابی با موفقیت انجام شد ✓');
+        }, { title:'بازیابی پشتیبان' });
       }catch(e){ toast('خطا: فایل پشتیبان معتبر نیست'); }
     };
     r.readAsText(f);
@@ -389,12 +394,13 @@ function restoreSnapshot(i){
   try{ snaps = JSON.parse(localStorage.getItem(SNAPS_KEY) || '[]'); }catch(e){}
   var s = snaps[i];
   if(!s || !s.data || !s.data.units || !s.data.settings) return;
-  if(!confirm('وضعیت روز ' + s.day + ' جایگزین داده‌های فعلی شود؟')) return;
-  state = JSON.parse(JSON.stringify(s.data));
-  migrateState();
-  save();
-  applyTheme(); renderHeader(); ensureAllMonths(); renderAll();
-  toast('رونوشت روز ' + s.day + ' بازیابی شد ✓');
+  uiConfirm('وضعیت روز ' + s.day + ' جایگزین داده‌های فعلی شود؟', function(){
+    state = JSON.parse(JSON.stringify(s.data));
+    migrateState();
+    save();
+    applyTheme(); renderHeader(); ensureAllMonths(); renderAll();
+    toast('رونوشت روز ' + s.day + ' بازیابی شد ✓');
+  }, { title:'بازیابی رونوشت' });
 }
 
 /* --- تنظیمات --- */
@@ -512,10 +518,11 @@ function deleteReason(id){
   if(!canManage()) return;
   var r = reasonById(id);
   if(!r) return;
-  if(!confirm('دلیل «' + r.title + '» حذف شود؟ دریافت‌های قبلی با همین دلیل سر جایشان می‌مانند.')) return;
-  state.reasons = state.reasons.filter(function(x){ return x.id !== id; });
-  markDeleted('reasons', id);
-  save(); toast('دلیل حذف شد'); renderMore();
+  uiConfirm('دلیل «' + r.title + '» حذف شود؟ دریافت‌های قبلی با همین دلیل سر جایشان می‌مانند.', function(){
+    state.reasons = state.reasons.filter(function(x){ return x.id !== id; });
+    markDeleted('reasons', id);
+    save(); toast('دلیل حذف شد'); renderMore();
+  });
 }
 function setTheme(th){
   device.theme = th;
@@ -523,9 +530,27 @@ function setTheme(th){
 }
 function resetAll(){
   if(!canManage()) return;
-  if(!confirm('همه واحدها، دریافت‌ها، هزینه‌ها و حساب‌ها برای همیشه پاک می‌شوند. مطمئن هستید؟')) return;
-  if(!confirm('این کار قابل بازگشت نیست! واقعاً مطمئنید؟ (بهتر است اول پشتیبان بگیرید)')) return;
-  localStorage.removeItem(STORE_KEY);
-  state = defaultState();
-  save(); applyTheme(); renderHeader(); renderCurrent(); showWelcome();
+  uiConfirm('همه واحدها، دریافت‌ها، هزینه‌ها و حساب‌ها برای همیشه پاک می‌شوند. مطمئن هستید؟', function(){
+    uiConfirm('این کار قابل بازگشت نیست! واقعاً مطمئنید؟ (بهتر است اول پشتیبان بگیرید)', function(){
+      localStorage.removeItem(STORE_KEY);
+      state = defaultState();
+      save(); applyTheme(); renderHeader(); renderCurrent(); showWelcome();
+    }, { title:'تأیید نهایی' });
+  }, { title:'شروع دوباره' });
+}
+/* پاک‌سازی فقط داده مالی — واحدها و پروفایل‌ها حفظ می‌شوند */
+function resetFinance(){
+  if(!canManage()) return;
+  uiConfirm('همه دریافت‌ها، هزینه‌ها، سهم‌ها، انتقال‌ها و بدهی ماه‌ها پاک می‌شود؛ ولی واحدها، نام‌ها، کارت‌ها و پلاک‌ها حفظ می‌شوند.\nمناسب برای وقتی که داده اشتباه وارد شده و می‌خواهید از صفر مالی شروع کنید.', function(){
+    uiConfirm('داده مالی فعلی برای همیشه پاک می‌شود. مطمئنید؟ (واحدها نمی‌روند)', function(){
+      state.payments = [];
+      state.expenses = [];
+      state.shares = [];
+      state.transfers = [];
+      state.months = {};
+      ensureAllMonths();
+      save(); renderAll();
+      toast('داده مالی پاک شد — واحدها حفظ شدند ✓');
+    }, { title:'تأیید پاک‌سازی مالی' });
+  }, { title:'پاک‌سازی داده مالی' });
 }

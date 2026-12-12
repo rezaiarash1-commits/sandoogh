@@ -632,11 +632,12 @@ function autoSplitReceipt(){
 }
 function deletePayment(payId){
   if(!canManage()) return;
-  if(!confirm('این دریافت حذف شود؟')) return;
-  state.payments = state.payments.filter(function(p){ return p.id !== payId; });
-  markDeleted('payments', payId);
-  save(); closeModal(); toast('دریافت حذف شد');
-  renderAll(); if(openUnitId) renderUnitSheet();
+  uiConfirm('این دریافت حذف شود؟', function(){
+    state.payments = state.payments.filter(function(p){ return p.id !== payId; });
+    markDeleted('payments', payId);
+    save(); closeModal(); toast('دریافت حذف شد');
+    renderAll(); if(openUnitId) renderUnitSheet();
+  });
 }
 
 /* ================= ورود گروهی دریافت‌ها (پیست اکسل / CSV بانک) ================= */
@@ -807,16 +808,24 @@ function biMatchName(desc){
   if(!nm) return null;
   return biMatchUnitName(nm[1]);
 }
+/* نرمال‌سازی متن برای تطبیق نام: ی/ک عربی → فارسی، نیم‌فاصله، فاصله اضافی */
+function biNorm(s){
+  return toEnDigits(s || '')
+    .replace(/ي/g, 'ی').replace(/ك/g, 'ک').replace(/ة/g, 'ه').replace(/ى/g, 'ی')
+    .replace(/[\u200c\u200f\u200e]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
 /* تطبیق مستقیم یک نام ساده با نام ساکن/مالک واحدها */
 function biMatchUnitName(name){
-  var tokens = toEnDigits(name || '').split(/\s+/).filter(function(w){
+  var tokens = biNorm(name).split(' ').filter(function(w){
     return w.length > 1 && !/^(مفرد|متاهل|خانم|آقای|جناب|سرکار)$/.test(w);
   });
   if(!tokens.length) return null;
   var best = null, bestHits = 0;
   for(var i = 0; i < state.units.length; i++){
     var u = state.units[i];
-    var full = toEnDigits([u.label, u.tenantName, u.ownerName].join(' '));
+    var full = biNorm([u.label, u.tenantName, u.ownerName].join(' '));
     if(!full.trim()) continue;
     var hits = 0;
     for(var k = 0; k < tokens.length; k++) if(full.indexOf(tokens[k]) >= 0) hits++;
@@ -1067,21 +1076,8 @@ function biSaveAll(){
   if(!_biRows.length){ toast('اول ردیف‌ها را بخوانید'); return; }
   var accId = $('#biAcc') ? $('#biAcc').value : (activeAccounts()[0] ? activeAccounts()[0].id : '');
   var doSplit = $('#biSplit') ? $('#biSplit').checked : true;
-  /* اگر پرداخت قدیمی‌تر از ماه شروع محاسبات در فایل است، پیشنهاد عقب‌کشیدن ماه شروع */
-  var minK = null;
-  for(var m = 0; m < _biRows.length; m++){
-    var rr = _biRows[m];
-    if(!rr.unitId || !(rr.amount > 0)) continue;
-    var kk = mKey(rr.date.y, rr.date.m);
-    if(!minK || kk < minK) minK = kk;
-  }
-  if(minK && state.settings.startMonth && minK < state.settings.startMonth){
-    if(confirm('در این فایل پرداختی قدیمی‌تر از ماه شروع محاسبات (' + pd(state.settings.startMonth) + ') هست.\nاگر ماه شروع به ' + pd(minK) + ' عقب برود، این پرداخت‌ها به شارژِ همان ماه‌های خودشان اختصاص می‌یابند.\nماه‌های جدید با شارژ پیش‌فرض ساخته می‌شوند (بعداً قابل اصلاح است). عقب برود؟')){
-      state.settings.startMonth = minK;
-      ensureAllMonths();
-    }
-  }
-  var created = 0, skipped = 0;
+  var created = 0, skipped = 0, histOld = 0;
+  var startK = state.settings.startMonth || null;
   /* ثبت به‌ترتیب زمانی (قدیم→جدید) تا هر پرداخت تاریخی اول بدهی ماه خودش را ببندد */
   var rows = _biRows.slice().sort(function(a, b){
     return (a.date.y * 10000 + a.date.m * 100 + a.date.d) - (b.date.y * 10000 + b.date.m * 100 + b.date.d);
@@ -1089,6 +1085,13 @@ function biSaveAll(){
   for(var i = 0; i < rows.length; i++){
     var r = rows[i];
     if(!r.unitId || !(r.amount > 0)){ skipped++; continue; }
+    var rowK = mKey(r.date.y, r.date.m);
+    /* واریز قدیمی‌تر از ماه شروع محاسبات → بستانکار عمومی (بدون ساخت ماه غلط) */
+    if(doSplit && startK && rowK < startK){
+      state.payments.push({ id:uid(), unitId:r.unitId, accountId:accId, amount:r.amount, purpose:'onAccount', month:null, forMonth:null, shareId:null, reasonId:null, y:r.date.y, m:r.date.m, d:r.date.d, note:'ورود گروهی · قدیمی‌تر از ماه شروع (' + pd(startK) + ')', ts:Date.now() });
+      created++; histOld++;
+      continue;
+    }
     if(doSplit){
       created += splitIntoPayments(r.unitId, r.amount, accId, r.date, 'ورود گروهی');
     } else {
@@ -1097,7 +1100,7 @@ function biSaveAll(){
     }
   }
   save(); closeModal();
-  toast(pd(created) + ' دریافت ثبت شد' + (skipped ? ' · ' + pd(skipped) + ' ردیف بدون واحد رد شد' : '') + ' ✓');
+  toast(pd(created) + ' دریافت ثبت شد' + (histOld ? ' · ' + pd(histOld) + ' واریز قدیمی به‌صورت بستانکار' : '') + (skipped ? ' · ' + pd(skipped) + ' ردیف بدون واحد رد شد' : '') + ' ✓');
   renderAll();
   if(created > 0) showTab('dashboard');
 }

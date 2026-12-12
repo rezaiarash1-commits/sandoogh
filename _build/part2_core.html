@@ -73,6 +73,16 @@ function ic(name, size){
 }
 
 /* ================= توابع کمکی ================= */
+/* تأیید درون‌برنامه‌ای — confirm() مرورگر در نسخه نصب‌شده (TWA) نمایش داده نمی‌شود */
+function uiConfirm(msg, onYes, opts){
+  var h = modalHead(opts && opts.title ? opts.title : 'تأیید') +
+    '<div class="card small" style="margin-bottom:14px;white-space:pre-wrap;line-height:1.9">' + esc(msg) + '</div>' +
+    '<div class="frow">' +
+    '<button class="btn ghost" style="flex:1" onclick="closeModal()">انصراف</button>' +
+    '<button class="btn' + (opts && opts.danger === false ? '' : ' red') + '" style="flex:1" id="uiConfYes">' + (opts && opts.yes ? opts.yes : 'تأیید') + '</button></div>';
+  openModal(h);
+  $('#uiConfYes').onclick = function(){ closeModal(); if(onYes) onYes(); };
+}
 function $(sel){ return document.querySelector(sel); }
 function $$(sel){ return Array.prototype.slice.call(document.querySelectorAll(sel)); }
 function esc(s){
