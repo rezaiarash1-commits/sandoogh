@@ -2186,11 +2186,32 @@ async function biXlsxChosen(inp){
     for(key in entries){
       if(/sharedStrings\.xml$/i.test(key)){ xlsxSharedParse(new TextDecoder('utf-8').decode(entries[key])); break; }
     }
+    /* همه شییت‌ها را می‌خوانیم تا بهترین چیدمان پیدا شود */
+    var grids = [], keys = [];
     for(key in entries){
-      if(/xl\/worksheets\/sheet\d+\.xml$/i.test(key)){ name = key; break; }
+      if(/xl\/worksheets\/sheet\d+\.xml$/i.test(key)){ keys.push(key); }
     }
-    if(!name) throw new Error('no-sheet');
-    biFromGrid(xlsxGrid(new TextDecoder('utf-8').decode(entries[name])));
+    keys.sort();
+    for(var s = 0; s < keys.length; s++){
+      grids.push(xlsxGrid(new TextDecoder('utf-8').decode(entries[keys[s]])));
+    }
+    if(!grids.length) throw new Error('no-sheet');
+    /* اول چیدمان «ریز واریزی‌ها» (تاریخ + نام واریزکننده + مبلغ) — بعد چیدمان صورت‌حساب بانک */
+    var bestDep = null, g;
+    for(s = 0; s < grids.length; s++){
+      var det = biDetectDeposits(grids[s]);
+      if(det && (!bestDep || det.rows > bestDep.rows)) bestDep = { det: det, grid: grids[s], rows: det.rows };
+    }
+    if(bestDep){ biFromDepositsGrid(bestDep.grid, bestDep.det); }
+    else {
+      /* اولین شییتی که صورت‌حساب بانک باشد */
+      var done = false;
+      for(s = 0; s < grids.length && !done; s++){
+        var probe = biProbeStatement(grids[s]);
+        if(probe){ biFromGrid(grids[s]); done = true; }
+      }
+      if(!done) toast('ستون‌های استاندارد (واریز/تاریخ یا تاریخ/نام واریزکننده/مبلغ) در فایل پیدا نشد');
+    }
   }catch(e){
     toast('خواندن فایل اکسل ممکن نشد — فایل را دوباره از بانک بگیرید یا خروجی CSV بدهید');
   }
@@ -2218,7 +2239,13 @@ function biMatchCard(cardNo){
 function biMatchName(desc){
   var nm = toEnDigits(desc || '').match(/بنام[:\s]+([^-\n]*?)(?:\s+از\s|\s*-\s*|$)/);
   if(!nm) return null;
-  var tokens = nm[1].split(/\s+/).filter(function(w){ return w.length > 1 && !/^(مفرد|متاهل|خانم|آقای|جناب|سرکار)$/.test(w); });
+  return biMatchUnitName(nm[1]);
+}
+/* تطبیق مستقیم یک نام ساده با نام ساکن/مالک واحدها */
+function biMatchUnitName(name){
+  var tokens = toEnDigits(name || '').split(/\s+/).filter(function(w){
+    return w.length > 1 && !/^(مفرد|متاهل|خانم|آقای|جناب|سرکار)$/.test(w);
+  });
   if(!tokens.length) return null;
   var best = null, bestHits = 0;
   for(var i = 0; i < state.units.length; i++){
@@ -2240,14 +2267,11 @@ function xlsxNum(v){
   if(m) return Math.round(parseNum(m[1]) * Math.pow(10, parseInt(m[2], 10)));
   return Math.round(parseNum(s));
 }
-/* جدول اکسل بانک → ردیف‌های بازبینی ورود گروهی */
-function biFromGrid(grid){
-  /* سرستون با امتیاز: ردیفی که بیشترین کلیدواژه ستون را دارد (ردیف‌های خلاصه بالا حداکثر ۲) */
-  var hRow = -1, col = { dep: -1, wd: -1, desc: -1, date: -1, type: -1 };
-  var i, j;
-  for(i = 0; i < Math.min(grid.length, 40); i++){
+/* تشخیص سرستونِ صورت‌حساب بانک (فقط تشخیص، بدون اجرا) */
+function biProbeStatement(grid){
+  for(var i = 0; i < Math.min(grid.length, 40); i++){
     var c2 = { dep: -1, wd: -1, desc: -1, date: -1, type: -1 }, score = 0;
-    for(j = 0; j < grid[i].length; j++){
+    for(var j = 0; j < grid[i].length; j++){
       var hd = grid[i][j];
       if(/واریز|بستانکار/.test(hd)){ c2.dep = j; score++; }
       if(/برداشت|بدهکار/.test(hd)){ c2.wd = j; score++; }
@@ -2256,9 +2280,64 @@ function biFromGrid(grid){
       if(/مانده/.test(hd)){ c2.bal = j; score++; }
       if(/نوع/.test(hd)){ c2.type = j; score++; }
     }
-    if(score >= 3){ col = c2; hRow = i; break; }
+    if(score >= 3) return { hRow: i, col: c2 };
   }
-  if(hRow < 0){ toast('ستون‌های استاندارد (واریز/تاریخ) در فایل پیدا نشد'); return; }
+  return null;
+}
+/* تشخیص چیدمان «ریز واریزی‌ها»: ستون تاریخ + نام واریزکننده + مبلغ (ریال/تومان) */
+function biDetectDeposits(grid){
+  for(var i = 0; i < Math.min(grid.length, 15); i++){
+    var c2 = { date: -1, name: -1, amtT: -1, amtR: -1, type: -1 }, ok = false;
+    for(var j = 0; j < grid[i].length; j++){
+      var hd = toEnDigits(grid[i][j] || '');
+      if(/تاریخ/.test(hd) && !/اولین|آخرین/.test(hd)) c2.date = j;
+      if(/نام واریزکننده/.test(hd)) c2.name = j;
+      else if(/^نام$/.test(hd.trim())) c2.name = j;
+      if(/مبلغ\s*\(?\s*تومان/.test(hd)) c2.amtT = j;
+      if(/مبلغ\s*\(?\s*ریال/.test(hd)) c2.amtR = j;
+      if(/نوع تراکنش/.test(hd)) c2.type = j;
+    }
+    ok = c2.date >= 0 && c2.name >= 0 && (c2.amtT >= 0 || c2.amtR >= 0);
+    if(ok){
+      /* شمارش ردیف‌های داده */
+      var n = 0;
+      for(var r = i + 1; r < grid.length; r++){
+        var dv = toEnDigits(grid[r][c2.date] || '');
+        if(/\b(1[34]\d{2})[\/\-.](\d{1,2})[\/\-.](\d{1,2})\b/.test(dv)) n++;
+      }
+      if(n > 0) return { hRow: i, col: c2, rows: n };
+      return null;
+    }
+  }
+  return null;
+}
+/* چیدمان واریزی‌ها → ردیف‌های بازبینی (تومان مستقیم؛ ریال ÷۱۰) */
+function biFromDepositsGrid(grid, det){
+  var col = det.col, t = jToday();
+  _biRows = [];
+  for(var i = det.hRow + 1; i < grid.length; i++){
+    var r2 = grid[i];
+    var dstr = toEnDigits(r2[col.date] || '');
+    var dm = dstr.match(/\b(1[34]\d{2})[\/\-.](\d{1,2})[\/\-.](\d{1,2})\b/);
+    if(!dm) continue;
+    var date = { y: +dm[1], m: +dm[2], d: +dm[3] };
+    var amount = col.amtT >= 0 && r2[col.amtT] ? xlsxNum(r2[col.amtT]) : (col.amtR >= 0 && r2[col.amtR] ? Math.round(xlsxNum(r2[col.amtR]) / 10) : 0);
+    if(!(amount > 0)) continue;
+    var nm = r2[col.name] || '';
+    var desc = nm + (col.type >= 0 && r2[col.type] ? ' · ' + r2[col.type] : '');
+    var u = biMatchUnitName(nm);
+    _biRows.push({ date: date, amount: amount, desc: desc || 'واریز', unitId: u ? u.id : '' });
+  }
+  if(!_biRows.length){ toast('در این فایل واریزی با تاریخ معتبر پیدا نشد'); return; }
+  biRenderReview();
+  toast(pd(_biRows.length) + ' واریز خوانده شد (چیدمان ریز واریزی‌ها)');
+}
+/* جدول صورت‌حساب بانک → ردیف‌های بازبینی ورود گروهی */
+function biFromGrid(grid){
+  var probe = biProbeStatement(grid);
+  if(!probe){ toast('ستون‌های استاندارد (واریز/تاریخ) در فایل پیدا نشد'); return; }
+  var hRow = probe.hRow, col = probe.col;
+  var i, j;
   /* واحد پول: اگر «ریال» در فایل بود، به تومان تقسیم بر ۱۰ */
   var rial = false;
   for(i = 0; i < Math.min(grid.length, 40) && !rial; i++){
