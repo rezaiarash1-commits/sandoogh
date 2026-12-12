@@ -1051,11 +1051,16 @@ var FEATS = [
   { id:'entry',   name:'سهم ورودی',                  desc:'دریافت مبلغ ورودی واحد هنگام سکونت جدید' },
   { id:'reasons', name:'جمع‌آوری ویژه و دلایل دریافت', desc:'دریافت برای خرید یا کار خاص با عنوان دلخواه' },
   { id:'cars',    name:'خودرو و پلاک',               desc:'فیلد پلاک و نوع خودرو در پروفایل واحدها و کپی فهرست پلاک‌ها' },
+  { id:'parking', name:'پارکینگ',                    desc:'فیلد شماره پارکینگ در پروفایل واحدها' },
+  { id:'storage', name:'انباری',                     desc:'فیلد شماره انباری در پروفایل واحدها' },
   { id:'sms',     name:'تشخیص خودکار واریز از پیام بانک', desc:'پیست پیام بانک در فرم دریافت برای پریدن مبلغ و تاریخ' }
 ];
+/* پیش‌فرض هر امکان وقتی کاربر هنوز تنظیمش نکرده */
+var FEAT_DEFAULTS = { parking:false, storage:false };
 function feat(n){
   var f = state.settings.features;
-  return !f || f[n] !== false;
+  if(f && f[n] != null) return !!f[n];
+  return FEAT_DEFAULTS[n] !== false;
 }
 function setFeat(n, on){
   state.settings.features = state.settings.features || {};
@@ -1488,8 +1493,8 @@ function renderUnits(){
       } else {
         sub = (u.tenancy === 'tenant' ? 'مستأجر' : 'مالک ساکن') + ' · ' + pd(u.persons || 1) + ' نفر';
         if(feat('cars') && u.carPlate) sub += ' · ' + esc(pd(toEnDigits(u.carPlate)));
-        if(u.parking) sub += ' · پارکینگ ' + esc(u.parking);
-        if(u.storage) sub += ' · انباری ' + esc(u.storage);
+        if(feat('parking') && u.parking) sub += ' · پارکینگ ' + esc(u.parking);
+        if(feat('storage') && u.storage) sub += ' · انباری ' + esc(u.storage);
       }
       var lbl = u.label || ('واحد ' + pd(u.no));
       h += '<div class="rowitem" onclick="openUnit(' + qid(u.id) + ')">' +
@@ -1598,8 +1603,8 @@ function renderUnitSheet(){
     pcellHtml('وضعیت', tenTxt) +
     pcellHtml('نفرات', (u.tenancy === 'empty' ? '—' : pd(u.persons || 1) + ' نفر')) +
     (feat('cars') ? pcellHtml('خودرو', u.carType ? esc(u.carType) : '—') + pcellHtml('پلاک', u.carPlate ? esc(pd(toEnDigits(u.carPlate))) : '—') : '') +
-    pcellHtml('پارکینگ', u.parking ? esc(u.parking) : '—') +
-    pcellHtml('انباری', u.storage ? esc(u.storage) : '—') +
+    (feat('parking') ? pcellHtml('پارکینگ', u.parking ? esc(u.parking) : '—') : '') +
+    (feat('storage') ? pcellHtml('انباری', u.storage ? esc(u.storage) : '—') : '') +
     pcellHtml('کارت بانکی', cardsShort(u)) +
     pcellHtml('تماس ساکن', u.phone ? pd(toEnDigits(u.phone)) : '—') +
     pcellHtml('شارژ ماهانه', u.chargeOverride != null ? money(u.chargeOverride) + ' <span class="tiny muted">(اختصاصی)</span>' : 'پیش‌فرض ساختمان') +
@@ -3193,8 +3198,9 @@ function unitModal(unitId){
     (feat('cars') ? plateBuilderHtml(u) : '') +
     '<div class="frow">' +
     (feat('cars') ? '<div class="field"><label>نوع خودرو</label><input class="inp" id="uCarType" value="' + esc(u ? (u.carType || '') : '') + '" placeholder="مثلاً پژو ۲۰۶ سفید"></div>' : '') +
-    '<div class="field"><label>پارکینگ</label><input class="inp" id="uParking" value="' + esc(u ? u.parking : '') + '" placeholder="مثلاً P2"></div>' +
-    '<div class="field"><label>انباری</label><input class="inp" id="uStorage" value="' + esc(u ? u.storage : '') + '" placeholder="مثلاً S1"></div></div>' +
+    (feat('parking') ? '<div class="field"><label>پارکینگ</label><input class="inp" id="uParking" value="' + esc(u ? u.parking : '') + '" placeholder="مثلاً P2"></div>' : '') +
+    (feat('storage') ? '<div class="field"><label>انباری</label><input class="inp" id="uStorage" value="' + esc(u ? u.storage : '') + '" placeholder="مثلاً S1"></div>' : '') +
+    '</div>' +
     '<div class="frow">' +
     '<div class="field"><label>شارژ اختصاصی ماهانه (تومان)</label><input class="inp num amt-in" id="uCharge" inputmode="decimal" data-words="1" value="' + (u && u.chargeOverride != null ? group3(String(u.chargeOverride)) : '') + '" placeholder="خالی = پیش‌فرض ساختمان"><div class="inwords" id="uChargeWords"></div></div>' +
     '<div class="field"><label>بدهی اولیه (تومان) — قبل از شروع استفاده از برنامه</label><input class="inp num amt-in" id="uOpenDebt" inputmode="decimal" data-words="1" value="' + (u && u.openingDebt ? group3(String(u.openingDebt)) : '') + '"><div class="inwords" id="uOpenDebtWords"></div></div></div>' +
@@ -3272,8 +3278,8 @@ function saveUnit(unitId){
   rec.carType = $('#uCarType') ? $('#uCarType').value.trim() : (rec.carType || '');
   rec.chargeOverride = $('#uCharge').value.trim() === '' ? null : parseNum($('#uCharge').value);
   rec.openingDebt = parseNum($('#uOpenDebt').value);
-  rec.parking = $('#uParking').value.trim();
-  rec.storage = $('#uStorage').value.trim();
+  rec.parking = $('#uParking') ? $('#uParking').value.trim() : (rec.parking || '');
+  rec.storage = $('#uStorage') ? $('#uStorage').value.trim() : (rec.storage || '');
   rec.note = $('#uNote').value.trim();
   if(rec.tenancy === 'empty'){
     /* واحد خالی: نمایش مالک در لیست، بدون ساکن */

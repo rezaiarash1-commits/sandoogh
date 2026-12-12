@@ -34,8 +34,8 @@ function renderUnits(){
       } else {
         sub = (u.tenancy === 'tenant' ? 'مستأجر' : 'مالک ساکن') + ' · ' + pd(u.persons || 1) + ' نفر';
         if(feat('cars') && u.carPlate) sub += ' · ' + esc(pd(toEnDigits(u.carPlate)));
-        if(u.parking) sub += ' · پارکینگ ' + esc(u.parking);
-        if(u.storage) sub += ' · انباری ' + esc(u.storage);
+        if(feat('parking') && u.parking) sub += ' · پارکینگ ' + esc(u.parking);
+        if(feat('storage') && u.storage) sub += ' · انباری ' + esc(u.storage);
       }
       var lbl = u.label || ('واحد ' + pd(u.no));
       h += '<div class="rowitem" onclick="openUnit(' + esc(JSON.stringify(u.id)) + ')">' +
@@ -144,8 +144,8 @@ function renderUnitSheet(){
     pcellHtml('وضعیت', tenTxt) +
     pcellHtml('نفرات', (u.tenancy === 'empty' ? '—' : pd(u.persons || 1) + ' نفر')) +
     (feat('cars') ? pcellHtml('خودرو', u.carType ? esc(u.carType) : '—') + pcellHtml('پلاک', u.carPlate ? esc(pd(toEnDigits(u.carPlate))) : '—') : '') +
-    pcellHtml('پارکینگ', u.parking ? esc(u.parking) : '—') +
-    pcellHtml('انباری', u.storage ? esc(u.storage) : '—') +
+    (feat('parking') ? pcellHtml('پارکینگ', u.parking ? esc(u.parking) : '—') : '') +
+    (feat('storage') ? pcellHtml('انباری', u.storage ? esc(u.storage) : '—') : '') +
     pcellHtml('کارت بانکی', cardsShort(u)) +
     pcellHtml('تماس ساکن', u.phone ? pd(toEnDigits(u.phone)) : '—') +
     pcellHtml('شارژ ماهانه', u.chargeOverride != null ? money(u.chargeOverride) + ' <span class="tiny muted">(اختصاصی)</span>' : 'پیش‌فرض ساختمان') +

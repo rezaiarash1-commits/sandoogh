@@ -468,8 +468,9 @@ function unitModal(unitId){
     (feat('cars') ? plateBuilderHtml(u) : '') +
     '<div class="frow">' +
     (feat('cars') ? '<div class="field"><label>نوع خودرو</label><input class="inp" id="uCarType" value="' + esc(u ? (u.carType || '') : '') + '" placeholder="مثلاً پژو ۲۰۶ سفید"></div>' : '') +
-    '<div class="field"><label>پارکینگ</label><input class="inp" id="uParking" value="' + esc(u ? u.parking : '') + '" placeholder="مثلاً P2"></div>' +
-    '<div class="field"><label>انباری</label><input class="inp" id="uStorage" value="' + esc(u ? u.storage : '') + '" placeholder="مثلاً S1"></div></div>' +
+    (feat('parking') ? '<div class="field"><label>پارکینگ</label><input class="inp" id="uParking" value="' + esc(u ? u.parking : '') + '" placeholder="مثلاً P2"></div>' : '') +
+    (feat('storage') ? '<div class="field"><label>انباری</label><input class="inp" id="uStorage" value="' + esc(u ? u.storage : '') + '" placeholder="مثلاً S1"></div>' : '') +
+    '</div>' +
     '<div class="frow">' +
     '<div class="field"><label>شارژ اختصاصی ماهانه (تومان)</label><input class="inp num amt-in" id="uCharge" inputmode="decimal" data-words="1" value="' + (u && u.chargeOverride != null ? group3(String(u.chargeOverride)) : '') + '" placeholder="خالی = پیش‌فرض ساختمان"><div class="inwords" id="uChargeWords"></div></div>' +
     '<div class="field"><label>بدهی اولیه (تومان) — قبل از شروع استفاده از برنامه</label><input class="inp num amt-in" id="uOpenDebt" inputmode="decimal" data-words="1" value="' + (u && u.openingDebt ? group3(String(u.openingDebt)) : '') + '"><div class="inwords" id="uOpenDebtWords"></div></div></div>' +
@@ -547,8 +548,8 @@ function saveUnit(unitId){
   rec.carType = $('#uCarType') ? $('#uCarType').value.trim() : (rec.carType || '');
   rec.chargeOverride = $('#uCharge').value.trim() === '' ? null : parseNum($('#uCharge').value);
   rec.openingDebt = parseNum($('#uOpenDebt').value);
-  rec.parking = $('#uParking').value.trim();
-  rec.storage = $('#uStorage').value.trim();
+  rec.parking = $('#uParking') ? $('#uParking').value.trim() : (rec.parking || '');
+  rec.storage = $('#uStorage') ? $('#uStorage').value.trim() : (rec.storage || '');
   rec.note = $('#uNote').value.trim();
   if(rec.tenancy === 'empty'){
     /* واحد خالی: نمایش مالک در لیست، بدون ساکن */

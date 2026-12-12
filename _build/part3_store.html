@@ -428,11 +428,16 @@ var FEATS = [
   { id:'entry',   name:'سهم ورودی',                  desc:'دریافت مبلغ ورودی واحد هنگام سکونت جدید' },
   { id:'reasons', name:'جمع‌آوری ویژه و دلایل دریافت', desc:'دریافت برای خرید یا کار خاص با عنوان دلخواه' },
   { id:'cars',    name:'خودرو و پلاک',               desc:'فیلد پلاک و نوع خودرو در پروفایل واحدها و کپی فهرست پلاک‌ها' },
+  { id:'parking', name:'پارکینگ',                    desc:'فیلد شماره پارکینگ در پروفایل واحدها' },
+  { id:'storage', name:'انباری',                     desc:'فیلد شماره انباری در پروفایل واحدها' },
   { id:'sms',     name:'تشخیص خودکار واریز از پیام بانک', desc:'پیست پیام بانک در فرم دریافت برای پریدن مبلغ و تاریخ' }
 ];
+/* پیش‌فرض هر امکان وقتی کاربر هنوز تنظیمش نکرده */
+var FEAT_DEFAULTS = { parking:false, storage:false };
 function feat(n){
   var f = state.settings.features;
-  return !f || f[n] !== false;
+  if(f && f[n] != null) return !!f[n];
+  return FEAT_DEFAULTS[n] !== false;
 }
 function setFeat(n, on){
   state.settings.features = state.settings.features || {};
