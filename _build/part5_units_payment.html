@@ -182,12 +182,13 @@ function renderUnitSheet(){
     '</div>' +
     (ownNote ? '<div class="prof-note">' + ic('bank') + ' ' + ownNote + '</div>' : '') +
     (u.tenancy === 'tenant' && tenRange ? '<div class="prof-note">' + ic('calendar') + ' دوره سکونت: ' + tenRange + '</div>' : '') +
-    (pastOwn.length ? '<div class="prof-note">' + ic('info') + ' مالکین قبلی: ' + pastOwn.map(function(p){ return esc(p.name || '—'); }).join('، ') + '</div>' : '') +
-    (past.length ? '<div class="prof-note">' + ic('info') + ' سابقه مستأجرین: ' + past.map(function(p){ return esc(p.name || '—'); }).join('، ') + '</div>' : '') +
+    (pastOwn.length ? '<div class="prof-note" style="cursor:pointer" onclick="pastHistoryModal(' + esc(JSON.stringify(u.id)) + ')">' + ic('info') + ' مالکین قبلی (' + pd(pastOwn.length) + '): ' + pastOwn.map(function(p){ return esc(p.name || '—'); }).join('، ') + '</div>' : '') +
+    (past.length ? '<div class="prof-note" style="cursor:pointer" onclick="pastHistoryModal(' + esc(JSON.stringify(u.id)) + ')">' + ic('info') + ' ساکنین قبلی (' + pd(past.length) + '): ' + past.map(function(p){ return esc(p.name || '—'); }).join('، ') + '</div>' : '') +
     (u.note ? '<div class="prof-note">' + ic('info') + ' ' + esc(u.note) + '</div>' : '') +
     '<div class="frow" style="margin-top:11px;flex-wrap:wrap">' +
     '<button class="btn sm ghost" style="flex:1 1 45%" onclick="changeResidentModal(' + esc(JSON.stringify(u.id)) + ')">' + ic('swap') + ' تغییر ساکن</button>' +
     '<button class="btn sm ghost" style="flex:1 1 45%" onclick="changeOwnerModal(' + esc(JSON.stringify(u.id)) + ')">' + ic('bank') + ' تغییر مالک</button>' +
+    '<button class="btn sm ghost" style="flex:1 1 45%" onclick="pastHistoryModal(' + esc(JSON.stringify(u.id)) + ')">' + ic('users') + ' ساکنین و مالکین قبلی</button>' +
     (u.phone ? '<a class="btn sm ghost" style="flex:1 1 45%;text-decoration:none;justify-content:center" href="tel:' + toEnDigits(u.phone) + '">' + ic('phone') + ' تماس ساکن</a>' : '') +
     (u.ownerPhone ? '<a class="btn sm ghost" style="flex:1 1 45%;text-decoration:none;justify-content:center" href="tel:' + toEnDigits(u.ownerPhone) + '">' + ic('phone') + ' تماس مالک</a>' : '') +
     '</div></div>';
@@ -613,8 +614,10 @@ function monthSeqFor(dt){
   if(own < cur && iOwn > 0) return ms.slice(iOwn).concat(ms.slice(0, iOwn));
   return ms;
 }
+var _splitIds = []; /* شناسه دریافت‌های ساخته‌شده در آخرین پخش — برای بازگردانی ورود گروهی */
 function splitIntoPayments(unitId, total, accId, dt, note){
   var u = unitById(unitId);
+  _splitIds = [];
   if(!u || total <= 0) return 0;
   var ms = monthSeqFor(dt);
   var created = 0, remain = total;
@@ -624,7 +627,9 @@ function splitIntoPayments(unitId, total, accId, dt, note){
     var rem = unitDue(k, u) - paidInMonth(u.id, k);
     if(rem > 0){
       var take = Math.min(rem, remain);
-      state.payments.push({ id:uid(), unitId:unitId, accountId:accId, amount:take, purpose:'charge', month:k, forMonth:k, shareId:null, reasonId:null, y:dt.y, m:dt.m, d:dt.d, note:(note ? note + ' · ' : '') + 'پخش خودکار', ts:Date.now() });
+      var _pid = uid();
+      state.payments.push({ id:_pid, unitId:unitId, accountId:accId, amount:take, purpose:'charge', month:k, forMonth:k, shareId:null, reasonId:null, y:dt.y, m:dt.m, d:dt.d, note:(note ? note + ' · ' : '') + 'پخش خودکار', ts:Date.now() });
+      _splitIds.push(_pid);
       remain -= take; created++;
     }
   }
@@ -636,13 +641,17 @@ function splitIntoPayments(unitId, total, accId, dt, note){
     var owe = shareFor(sh, u) - shareReceived(sh.id, unitId);
     if(owe > 0){
       var take2 = Math.min(owe, remain);
-      state.payments.push({ id:uid(), unitId:unitId, accountId:accId, amount:take2, purpose:'share', month:null, forMonth:null, shareId:sh.id, reasonId:null, y:dt.y, m:dt.m, d:dt.d, note:(note ? note + ' · ' : '') + 'پخش خودکار', ts:Date.now() });
+      var _pid2 = uid();
+      state.payments.push({ id:_pid2, unitId:unitId, accountId:accId, amount:take2, purpose:'share', month:null, forMonth:null, shareId:sh.id, reasonId:null, y:dt.y, m:dt.m, d:dt.d, note:(note ? note + ' · ' : '') + 'پخش خودکار', ts:Date.now() });
+      _splitIds.push(_pid2);
       remain -= take2; created++;
     }
   }
   /* ۳) باقی به‌عنوان بستانکار عمومی */
   if(remain > 0){
-    state.payments.push({ id:uid(), unitId:unitId, accountId:accId, amount:remain, purpose:'onAccount', month:null, forMonth:null, shareId:null, reasonId:null, y:dt.y, m:dt.m, d:dt.d, note:(note ? note + ' · ' : '') + 'مازاد به‌عنوان بستانکار', ts:Date.now() });
+    var _pid3 = uid();
+    state.payments.push({ id:_pid3, unitId:unitId, accountId:accId, amount:remain, purpose:'onAccount', month:null, forMonth:null, shareId:null, reasonId:null, y:dt.y, m:dt.m, d:dt.d, note:(note ? note + ' · ' : '') + 'مازاد به‌عنوان بستانکار', ts:Date.now() });
+    _splitIds.push(_pid3);
     created++;
   }
   return created;
@@ -676,8 +685,9 @@ function bulkImportModal(){
   if(!canManage()){ toast('فقط مدیر می‌تواند ورود گروهی انجام دهد'); return; }
   _biRows = [];
   var h = modalHead('ورود گروهی دریافت‌ها از بانک') +
-    '<div class="card tiny muted" style="margin-bottom:11px;line-height:1.9">' + ic('info') + ' <b>روش کار:</b> فایل اکسل ریزحساب بانک را بدهید (خروجی رسمی بانک‌ها مثل ملی) — یا ردیف‌های واریزی اکسل/PDF را کپی و همین‌جا پیست کنید. برنامه همه واریزها را می‌خواند؛ اگر شماره کارت یا نام واریزکننده در پروفایل واحدها ثبت باشد، واریز خودکار به همان واحد وصل می‌شود. بعد از بازبینی، همه را یک‌جا ثبت کنید.</div>' +
-    '<div class="field"><label>ردیف‌ها (پیست از اکسل)</label><textarea class="inp" id="biText" rows="6" style="min-height:110px" placeholder="تاریخ&#9;شرح&#9;مبلغ&#10;۱۴۰۵/۰۹/۰۱&#9;واريز به كارت 6219...1234&#9;500,000"></textarea></div>' +
+    '<div class="card tiny muted" style="margin-bottom:11px;line-height:1.9">' + ic('info') + ' <b>روش کار:</b> فایل اکسل ریزحساب بانک را بدهید (خروجی رسمی بانک‌ها مثل ملی) — یا ردیف‌های واریزی اکسل/PDF را کپی و همین‌جا پیست کنید. برنامه همه واریزها را می‌خواند؛ اگر شماره کارت یا نام واریزکننده در پروفایل واحدها ثبت باشد، واریز خودکار به همان واحد وصل می‌شود. بعد از بازبینی، همه را یک‌جا ثبت کنید.</div>';
+  h += bulkUndoChipHtml();
+  h += '<div class="field"><label>ردیف‌ها (پیست از اکسل)</label><textarea class="inp" id="biText" rows="6" style="min-height:110px" placeholder="تاریخ&#9;شرح&#9;مبلغ&#10;۱۴۰۵/۰۹/۰۱&#9;واريز به كارت 6219...1234&#9;500,000"></textarea></div>' +
     '<div class="frow" style="margin-bottom:11px">' +
     '<label class="btn sm" style="flex:1.2;justify-content:center;cursor:pointer">' + ic('up') + ' فایل اکسل بانک<input type="file" accept=".xlsx" style="display:none" onchange="biXlsxChosen(this)"></label>' +
     '<label class="btn gray sm" style="flex:1;justify-content:center;cursor:pointer">' + ic('up') + ' فایل CSV<input type="file" accept=".csv,.txt" style="display:none" onchange="biFileChosen(this)"></label>' +
@@ -1107,6 +1117,7 @@ function biSaveAll(){
   var accId = $('#biAcc') ? $('#biAcc').value : (activeAccounts()[0] ? activeAccounts()[0].id : '');
   var doSplit = $('#biSplit') ? $('#biSplit').checked : true;
   var created = 0, skipped = 0, histOld = 0;
+  var createdIds = []; /* برای امکان «بازگردانی آخرین ورود گروهی» */
   var startK = state.settings.startMonth || null;
   /* ثبت به‌ترتیب زمانی (قدیم→جدید) تا هر پرداخت تاریخی اول بدهی ماه خودش را ببندد */
   var rows = _biRows.slice().sort(function(a, b){
@@ -1118,21 +1129,66 @@ function biSaveAll(){
     var rowK = mKey(r.date.y, r.date.m);
     /* واریز قدیمی‌تر از ماه شروع محاسبات → بستانکار عمومی (بدون ساخت ماه غلط) */
     if(doSplit && startK && rowK < startK){
-      state.payments.push({ id:uid(), unitId:r.unitId, accountId:accId, amount:r.amount, purpose:'onAccount', month:null, forMonth:null, shareId:null, reasonId:null, y:r.date.y, m:r.date.m, d:r.date.d, note:'ورود گروهی · قدیمی‌تر از ماه شروع (' + pd(startK) + ')', ts:Date.now() });
-      created++; histOld++;
+      var _pid = uid();
+      state.payments.push({ id:_pid, unitId:r.unitId, accountId:accId, amount:r.amount, purpose:'onAccount', month:null, forMonth:null, shareId:null, reasonId:null, y:r.date.y, m:r.date.m, d:r.date.d, note:'ورود گروهی · قدیمی‌تر از ماه شروع (' + pd(startK) + ')', ts:Date.now() });
+      createdIds.push(_pid); created++; histOld++;
       continue;
     }
     if(doSplit){
       created += splitIntoPayments(r.unitId, r.amount, accId, r.date, 'ورود گروهی');
+      createdIds = createdIds.concat(_splitIds);
     } else {
-      state.payments.push({ id:uid(), unitId:r.unitId, accountId:accId, amount:r.amount, purpose:'onAccount', month:null, forMonth:null, shareId:null, reasonId:null, y:r.date.y, m:r.date.m, d:r.date.d, note:'ورود گروهی · ' + r.desc.slice(0, 40), ts:Date.now() });
-      created++;
+      var _pid2 = uid();
+      state.payments.push({ id:_pid2, unitId:r.unitId, accountId:accId, amount:r.amount, purpose:'onAccount', month:null, forMonth:null, shareId:null, reasonId:null, y:r.date.y, m:r.date.m, d:r.date.d, note:'ورود گروهی · ' + r.desc.slice(0, 40), ts:Date.now() });
+      createdIds.push(_pid2); created++;
     }
   }
-  save(); closeModal();
-  toast(pd(created) + ' دریافت ثبت شد' + (histOld ? ' · ' + pd(histOld) + ' واریز قدیمی به‌صورت بستانکار' : '') + (skipped ? ' · ' + pd(skipped) + ' ردیف بدون واحد رد شد' : '') + ' ✓');
+  save();
+  /* شناسه‌های این دسته را جدا نگه می‌داریم تا با یک کلیک قابل حذف (بازگردانی) باشند */
+  try{ localStorage.setItem('bf_lastBulk', JSON.stringify({ ids: createdIds, ts: Date.now() })); }catch(e){}
+  closeModal();
+  toast(pd(created) + ' دریافت ثبت شد' + (histOld ? ' · ' + pd(histOld) + ' واریز قدیمی به‌صورت بستانکار' : '') + (skipped ? ' · ' + pd(skipped) + ' ردیف بدون واحد رد شد' : '') + ' ✓ — برای بازگردانی دوباره «ورود گروهی» را باز کنید');
   renderAll();
   if(created > 0) showTab('dashboard');
+}
+/* بازگردانی آخرین ورود گروهی: حذف همه دریافت‌های همان دسته با یک کلیک */
+function bulkUndoChipHtml(){
+  var n = 0, obj = null;
+  try{ obj = JSON.parse(localStorage.getItem('bf_lastBulk') || 'null'); }catch(e){ obj = null; }
+  if(obj && obj.ids && obj.ids.length){
+    for(var i = 0; i < state.payments.length; i++) if(obj.ids.indexOf(state.payments[i].id) >= 0) n++;
+  }
+  if(!n) return '';
+  return '<div class="chip" onclick="undoLastBulk()">' + ic('swap') +
+    '<span style="flex:1">آخرین ورود گروهی: ' + pd(n) + ' دریافت ثبت شده است — بازگردانی (حذف همه) کنم؟</span></div>';
+}
+function undoLastBulk(){
+  if(!canManage()){ toast('فقط مدیر می‌تواند بازگردانی کند'); return; }
+  var n = bulkUndoCount();
+  if(!n){ toast('ورود گروهی اخیری برای بازگردانی نیست'); return; }
+  uiConfirm('همه ' + pd(n) + ' دریافتِ ثبت‌شده در آخرین ورود گروهی حذف شود؟\nتراز واحدها به قبل از آن ورود برمی‌گردد.', function(){
+    var obj = null;
+    try{ obj = JSON.parse(localStorage.getItem('bf_lastBulk') || 'null'); }catch(e){ obj = null; }
+    var ids = (obj && obj.ids) ? obj.ids : [];
+    var keep = [];
+    for(var i = 0; i < state.payments.length; i++){
+      if(ids.indexOf(state.payments[i].id) >= 0) markDeleted('payments', state.payments[i].id);
+      else keep.push(state.payments[i]);
+    }
+    state.payments = keep;
+    try{ localStorage.removeItem('bf_lastBulk'); }catch(e){}
+    save(); closeModal();
+    toast(pd(n) + ' دریافت بازگردانی (حذف) شد ✓');
+    renderAll();
+  });
+}
+function bulkUndoCount(){
+  var obj = null;
+  try{ obj = JSON.parse(localStorage.getItem('bf_lastBulk') || 'null'); }catch(e){ obj = null; }
+  if(!obj || !obj.ids || !obj.ids.length) return 0;
+  var n = 0;
+  for(var i = 0; i < state.payments.length; i++) if(obj.ids.indexOf(state.payments[i].id) >= 0) n++;
+  return n;
 }
 function closeUnitOnDemand(){ /* اگر پرونده واحد باز است، باز نگه می‌داریم؛ فقط رفرش */ }
 
@@ -1298,4 +1354,182 @@ function saveOwnerChange(){
   save(); closeModal();
   toast('مالک جدید ثبت شد ✓');
   renderAll(); if(openUnitId) renderUnitSheet();
+}
+
+/* ---------- مدیریت دستی سابقه ساکنین و مالکین قبلی (افزودن/ویرایش/حذف) ---------- */
+var _phUnit = null, _ptIdx = -1, _poIdx = -1;
+function pastHistoryModal(unitId){
+  if(!canManage()){ toast('فقط مدیر می‌تواند سابقه را تغییر دهد'); return; }
+  var u = unitById(unitId);
+  if(!u) return;
+  _phUnit = unitId;
+  var tens = u.pastTenancies || [], owns = u.pastOwners || [];
+  var h = modalHead('سابقه سکونت و مالکیت — ' + esc(unitName(u))) +
+    '<div class="card tiny muted" style="margin-bottom:12px;line-height:1.9">ساکنین و مالکینی که دیگر در واحد نیستند را این‌جا ثبت کنید تا گزارش‌ها و صورتحساب بدانند هر دوره به کدام نفر تعلق داشته. سابقه روی تراز مالی اثری ندارد؛ فقط گزارش تاریخی را کامل می‌کند. ساکن فعلی را با «تغییر ساکن» عوض کنید تا دوره‌اش خودکار بسته شود.</div>' +
+    '<div class="sec-title" style="margin-top:2px"><h2>' + ic('users') + ' ساکنین قبلی (' + pd(tens.length) + ')</h2>' +
+    '<button class="btn sm" onclick="pastTenFormModal(' + esc(JSON.stringify(u.id)) + ', -1)">' + ic('plus') + ' افزودن</button></div>';
+  if(tens.length){
+    h += '<div class="card rowlist">';
+    for(var i = 0; i < tens.length; i++) h += tenHistRow(tens[i], i, u);
+    h += '</div>';
+  } else {
+    h += '<div class="card"><div class="empty">' + ic('users') + '<div class="t">سابقه‌ای ثبت نشده</div><div class="s">ساکن قبلی را با دکمه «افزودن» وارد کنید</div></div></div>';
+  }
+  h += '<div class="sec-title"><h2>' + ic('bank') + ' مالکین قبلی (' + pd(owns.length) + ')</h2>' +
+    '<button class="btn sm ghost" onclick="pastOwnFormModal(' + esc(JSON.stringify(u.id)) + ', -1)">' + ic('plus') + ' افزودن</button></div>';
+  if(owns.length){
+    h += '<div class="card rowlist">';
+    for(var j = 0; j < owns.length; j++) h += ownHistRow(owns[j], j, u);
+    h += '</div>';
+  } else {
+    h += '<div class="card"><div class="empty">' + ic('bank') + '<div class="t">مالک قبلی ثبت نشده</div><div class="s">مالک قبلی را با دکمه «افزودن» وارد کنید</div></div></div>';
+  }
+  openModal(h);
+}
+function tenHistRow(p, idx, u){
+  var kind = (p.tenancy === 'owner') ? 'مالک ساکن' : 'مستأجر';
+  var per = '';
+  if(p.tenStart) per += 'از ' + fmtJDate(p.tenStart.y, p.tenStart.m, p.tenStart.d || 1);
+  per += p.tenEnd ? ' تا ' + fmtJDate(p.tenEnd.y, p.tenEnd.m, p.tenEnd.d || 1) : ' — پایان نامشخص';
+  if(!p.tenStart) per = 'شروع نامشخص' + (p.tenEnd ? ' · تا ' + fmtJDate(p.tenEnd.y, p.tenEnd.m, p.tenEnd.d || 1) : '');
+  return '<div class="rowitem" style="cursor:default">' +
+    '<span class="avat gray">' + ic(p.tenancy === 'owner' ? 'bank' : 'users') + '</span>' +
+    '<div class="grow"><div class="t1">' + esc(p.name || '—') + '</div>' +
+    '<div class="t2">' + per + '</div></div>' +
+    '<span class="badge b-info">' + kind + '</span>' +
+    '<button class="iconchip" title="ویرایش" onclick="pastTenFormModal(' + esc(JSON.stringify(u.id)) + ',' + idx + ')">' + ic('edit') + '</button>' +
+    '<button class="iconchip danger" title="حذف" onclick="delPastTen(' + esc(JSON.stringify(u.id)) + ',' + idx + ')">' + ic('trash') + '</button>' +
+    '</div>';
+}
+function ownHistRow(p, idx, u){
+  var per = '';
+  if(p.ownStart) per += 'از ' + fmtJDate(p.ownStart.y, p.ownStart.m, p.ownStart.d || 1);
+  per += p.ownEnd ? ' تا ' + fmtJDate(p.ownEnd.y, p.ownEnd.m, p.ownEnd.d || 1) : ' — پایان نامشخص';
+  if(!p.ownStart) per = 'شروع نامشخص' + (p.ownEnd ? ' · تا ' + fmtJDate(p.ownEnd.y, p.ownEnd.m, p.ownEnd.d || 1) : '');
+  return '<div class="rowitem" style="cursor:default">' +
+    '<span class="avat gray">' + ic('bank') + '</span>' +
+    '<div class="grow"><div class="t1">' + esc(p.name || '—') + '</div>' +
+    '<div class="t2">' + per + '</div></div>' +
+    '<button class="iconchip" title="ویرایش" onclick="pastOwnFormModal(' + esc(JSON.stringify(u.id)) + ',' + idx + ')">' + ic('edit') + '</button>' +
+    '<button class="iconchip danger" title="حذف" onclick="delPastOwn(' + esc(JSON.stringify(u.id)) + ',' + idx + ')">' + ic('trash') + '</button>' +
+    '</div>';
+}
+/* فرم افزودن/ویرایش ساکن قبلی — تاریخ‌ها اختیاری‌اند */
+function pastTenFormModal(unitId, idx){
+  var u = unitById(unitId);
+  if(!u) return;
+  _phUnit = unitId;
+  _ptIdx = (idx == null || idx < 0) ? -1 : idx;
+  var rec = (_ptIdx >= 0 && u.pastTenancies && u.pastTenancies[_ptIdx]) ? u.pastTenancies[_ptIdx] : null;
+  var t = jToday();
+  var mode = rec ? (rec.tenancy || 'tenant') : 'tenant';
+  var hasStart = !!(rec && rec.tenStart), hasEnd = !!(rec && rec.tenEnd);
+  var sy = hasStart ? rec.tenStart.y : t.jy, sm = hasStart ? rec.tenStart.m : t.jm, sd = hasStart ? rec.tenStart.d : t.jd;
+  var ey = hasEnd ? rec.tenEnd.y : t.jy, em = hasEnd ? rec.tenEnd.m : t.jm, ed = hasEnd ? rec.tenEnd.d : t.jd;
+  var h = modalHead((rec ? 'ویرایش ساکن قبلی' : 'افزودن ساکن قبلی') + ' — ' + esc(unitName(u))) +
+    '<div class="field"><label>نام ساکن قبلی</label><input class="inp" id="ptName" value="' + esc(rec ? (rec.name || '') : '') + '" placeholder="نام و فامیل"></div>' +
+    '<div class="field"><label>وضعیت در آن دوره</label><div class="seg" id="ptModeSeg">' +
+    '<button type="button" class="' + (mode === 'tenant' ? 'sel' : '') + '" data-v="tenant" onclick="ptSetMode(\'tenant\')">مستأجر</button>' +
+    '<button type="button" class="' + (mode === 'owner' ? 'sel' : '') + '" data-v="owner" onclick="ptSetMode(\'owner\')">مالک ساکن</button></div></div>' +
+    '<label class="checkitem"><input type="checkbox" id="ptHasStart"' + (hasStart ? ' checked' : '') + ' onchange="document.getElementById(\'ptStartBox\').style.display=this.checked?\'block\':\'none\'"><span>تاریخ شروع را می‌دانم</span></label>' +
+    '<div id="ptStartBox" style="display:' + (hasStart ? 'block' : 'none') + '">' + dateSelectsHtml('pts', sy, sm, sd, 'تاریخ شروع سکونت') + '</div>' +
+    '<label class="checkitem"><input type="checkbox" id="ptHasEnd"' + (hasEnd ? ' checked' : '') + ' onchange="document.getElementById(\'ptEndBox\').style.display=this.checked?\'block\':\'none\'"><span>تاریخ پایان را می‌دانم</span></label>' +
+    '<div id="ptEndBox" style="display:' + (hasEnd ? 'block' : 'none') + '">' + dateSelectsHtml('pte', ey, em, ed, 'تاریخ پایان سکونت') + '</div>' +
+    '<button class="btn block" style="margin-top:12px" onclick="savePastTen()">' + ic('check') + ' ذخیره</button>' +
+    (rec ? '<button class="btn red block" style="margin-top:8px" onclick="delPastTen(' + esc(JSON.stringify(u.id)) + ',' + _ptIdx + ')">' + ic('trash') + ' حذف از سابقه</button>' : '');
+  openModal(h);
+  window._ptMode = mode;
+}
+function ptSetMode(v){
+  window._ptMode = v;
+  $$('#ptModeSeg button').forEach(function(b){ b.classList.toggle('sel', b.getAttribute('data-v') === v); });
+}
+function savePastTen(){
+  var u = unitById(_phUnit);
+  if(!u) return;
+  var name = $('#ptName').value.trim();
+  if(!name){ toast('نام ساکن قبلی را بنویسید'); return; }
+  var rec = { name: name, tenancy: window._ptMode || 'tenant', tenStart: null, tenEnd: null, ts: Date.now() };
+  if($('#ptHasStart') && $('#ptHasStart').checked) rec.tenStart = readDate('pts');
+  if($('#ptHasEnd') && $('#ptHasEnd').checked) rec.tenEnd = readDate('pte');
+  if(rec.tenStart && rec.tenEnd){
+    var a = rec.tenStart.y * 10000 + rec.tenStart.m * 100 + rec.tenStart.d;
+    var b2 = rec.tenEnd.y * 10000 + rec.tenEnd.m * 100 + rec.tenEnd.d;
+    if(b2 < a){ toast('تاریخ پایان نمی‌تواند قبل از تاریخ شروع باشد'); return; }
+  }
+  if(!u.pastTenancies) u.pastTenancies = [];
+  if(_ptIdx >= 0) u.pastTenancies[_ptIdx] = rec; else u.pastTenancies.push(rec);
+  u.ts = Date.now(); /* برای merge همگام‌سازی */
+  save(); closeModal();
+  toast('سابقه ساکن ذخیره شد ✓');
+  renderAll(); if(openUnitId) renderUnitSheet();
+  pastHistoryModal(_phUnit); /* بازگشت به فهرست سابقه برای ادامه کار */
+}
+function delPastTen(unitId, idx){
+  if(!canManage()) return;
+  var u = unitById(unitId);
+  if(!u || !u.pastTenancies || !u.pastTenancies[idx]) return;
+  var nm = u.pastTenancies[idx].name || 'این ساکن';
+  uiConfirm('سابقه «' + nm + '» از این واحد حذف شود؟', function(){
+    u.pastTenancies.splice(idx, 1);
+    u.ts = Date.now();
+    save(); closeModal();
+    toast('از سابقه ساکنین حذف شد');
+    renderAll(); if(openUnitId) renderUnitSheet();
+  });
+}
+/* فرم افزودن/ویرایش مالک قبلی */
+function pastOwnFormModal(unitId, idx){
+  var u = unitById(unitId);
+  if(!u) return;
+  _phUnit = unitId;
+  _poIdx = (idx == null || idx < 0) ? -1 : idx;
+  var rec = (_poIdx >= 0 && u.pastOwners && u.pastOwners[_poIdx]) ? u.pastOwners[_poIdx] : null;
+  var t = jToday();
+  var hasStart = !!(rec && rec.ownStart), hasEnd = !!(rec && rec.ownEnd);
+  var sy = hasStart ? rec.ownStart.y : t.jy, sm = hasStart ? rec.ownStart.m : t.jm, sd = hasStart ? rec.ownStart.d : t.jd;
+  var ey = hasEnd ? rec.ownEnd.y : t.jy, em = hasEnd ? rec.ownEnd.m : t.jm, ed = hasEnd ? rec.ownEnd.d : t.jd;
+  var h = modalHead((rec ? 'ویرایش مالک قبلی' : 'افزودن مالک قبلی') + ' — ' + esc(unitName(u))) +
+    '<div class="field"><label>نام مالک قبلی</label><input class="inp" id="poName" value="' + esc(rec ? (rec.name || '') : '') + '" placeholder="نام و فامیل"></div>' +
+    '<label class="checkitem"><input type="checkbox" id="poHasStart"' + (hasStart ? ' checked' : '') + ' onchange="document.getElementById(\'poStartBox\').style.display=this.checked?\'block\':\'none\'"><span>شروع مالکیت را می‌دانم</span></label>' +
+    '<div id="poStartBox" style="display:' + (hasStart ? 'block' : 'none') + '">' + dateSelectsHtml('pos', sy, sm, sd, 'شروع مالکیت') + '</div>' +
+    '<label class="checkitem"><input type="checkbox" id="poHasEnd"' + (hasEnd ? ' checked' : '') + ' onchange="document.getElementById(\'poEndBox\').style.display=this.checked?\'block\':\'none\'"><span>پایان مالکیت (فروش) را می‌دانم</span></label>' +
+    '<div id="poEndBox" style="display:' + (hasEnd ? 'block' : 'none') + '">' + dateSelectsHtml('poe', ey, em, ed, 'پایان مالکیت') + '</div>' +
+    '<button class="btn block" style="margin-top:12px" onclick="savePastOwn()">' + ic('check') + ' ذخیره</button>' +
+    (rec ? '<button class="btn red block" style="margin-top:8px" onclick="delPastOwn(' + esc(JSON.stringify(u.id)) + ',' + _poIdx + ')">' + ic('trash') + ' حذف از سابقه</button>' : '');
+  openModal(h);
+}
+function savePastOwn(){
+  var u = unitById(_phUnit);
+  if(!u) return;
+  var name = $('#poName').value.trim();
+  if(!name){ toast('نام مالک قبلی را بنویسید'); return; }
+  var rec = { name: name, ownStart: null, ownEnd: null, ts: Date.now() };
+  if($('#poHasStart') && $('#poHasStart').checked) rec.ownStart = readDate('pos');
+  if($('#poHasEnd') && $('#poHasEnd').checked) rec.ownEnd = readDate('poe');
+  if(rec.ownStart && rec.ownEnd){
+    var a = rec.ownStart.y * 10000 + rec.ownStart.m * 100 + rec.ownStart.d;
+    var b2 = rec.ownEnd.y * 10000 + rec.ownEnd.m * 100 + rec.ownEnd.d;
+    if(b2 < a){ toast('پایان مالکیت نمی‌تواند قبل از شروع باشد'); return; }
+  }
+  if(!u.pastOwners) u.pastOwners = [];
+  if(_poIdx >= 0) u.pastOwners[_poIdx] = rec; else u.pastOwners.push(rec);
+  u.ts = Date.now();
+  save(); closeModal();
+  toast('سابقه مالک ذخیره شد ✓');
+  renderAll(); if(openUnitId) renderUnitSheet();
+  pastHistoryModal(_phUnit);
+}
+function delPastOwn(unitId, idx){
+  if(!canManage()) return;
+  var u = unitById(unitId);
+  if(!u || !u.pastOwners || !u.pastOwners[idx]) return;
+  var nm = u.pastOwners[idx].name || 'این مالک';
+  uiConfirm('سابقه «' + nm + '» از این واحد حذف شود؟', function(){
+    u.pastOwners.splice(idx, 1);
+    u.ts = Date.now();
+    save(); closeModal();
+    toast('از سابقه مالکین حذف شد');
+    renderAll(); if(openUnitId) renderUnitSheet();
+  });
 }

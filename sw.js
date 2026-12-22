@@ -1,5 +1,5 @@
-/* Service Worker - صندوق ساختمان */
-var CACHE = 'block-fund-v7';
+﻿/* Service Worker - ØµÙ†Ø¯ÙˆÙ‚ Ø³Ø§Ø®ØªÙ…Ø§Ù† */
+var CACHE = 'block-fund-v8';
 var ASSETS = [
   './',
   './index.html',
@@ -31,7 +31,7 @@ self.addEventListener('fetch', function (e) {
               url.pathname === '/' ||
               url.pathname.indexOf('index.html') >= 0;
 
-  /* سند اصلی: اول شبکه (برای رسیدن به‌روزرسانی‌ها)، در نبود اینترنت از کش */
+  /* Ø³Ù†Ø¯ Ø§ØµÙ„ÛŒ: Ø§ÙˆÙ„ Ø´Ø¨Ú©Ù‡ (Ø¨Ø±Ø§ÛŒ Ø±Ø³ÛŒØ¯Ù† Ø¨Ù‡â€ŒØ±ÙˆØ²Ø±Ø³Ø§Ù†ÛŒâ€ŒÙ‡Ø§)ØŒ Ø¯Ø± Ù†Ø¨ÙˆØ¯ Ø§ÛŒÙ†ØªØ±Ù†Øª Ø§Ø² Ú©Ø´ */
   if (isDoc) {
     e.respondWith(
       fetch(e.request).then(function (res) {
@@ -45,7 +45,7 @@ self.addEventListener('fetch', function (e) {
     return;
   }
 
-  /* بقیه فایل‌ها: اول کش */
+  /* Ø¨Ù‚ÛŒÙ‡ ÙØ§ÛŒÙ„â€ŒÙ‡Ø§: Ø§ÙˆÙ„ Ú©Ø´ */
   e.respondWith(
     caches.match(e.request, { ignoreSearch: true }).then(function (hit) {
       if (hit) return hit;
