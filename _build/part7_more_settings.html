@@ -84,6 +84,11 @@ function renderMore(){
     var jb = toJ(new Date(device.lastBackup));
     lb = fmtJDate(jb.jy, jb.jm, jb.jd);
   }
+  var ulb = 'هرگز';
+  if(device.lastUnitsBackup){
+    var jub = toJ(new Date(device.lastUnitsBackup));
+    ulb = fmtJDate(jub.jy, jub.jm, jub.jd);
+  }
   var abv = device.autoBackup || 'weekly';
   function abBtn(v, txt){
     return '<button type="button" class="' + (abv === v ? 'sel' : '') + '" data-v="' + v + '" onclick="setAutoBackup(\'' + v + '\')">' + txt + '</button>';
@@ -105,7 +110,8 @@ function renderMore(){
   }
   h += '<div class="card"><h3>' + ic('save') + ' پشتیبان‌گیری</h3>' +
     '<div class="small muted" style="margin-bottom:10px">آخرین پشتیبان این دستگاه: <b>' + lb + '</b>' +
-    (device.lastAutoBackupDay ? ' · آخرین خودکار: <b class="num">' + pd(device.lastAutoBackupDay) + '</b>' : '') + '</div>' +
+    (device.lastAutoBackupDay ? ' · آخرین خودکار: <b class="num">' + pd(device.lastAutoBackupDay) + '</b>' : '') +
+    ' · آخرین پشتیبان واحدها: <b>' + ulb + '</b></div>' +
     '<div class="small" style="margin-bottom:6px"><b>پشتیبان‌گیری خودکار</b> — فایل تاریخ‌دار در پوشه <b>Downloads</b> دستگاه (حافظه دائمی):</div>' +
     '<div class="seg" id="abSeg">' +
     abBtn('off','خاموش') + abBtn('daily','روزانه') + abBtn('weekly','هفتگی') + abBtn('monthly','ماهانه') +
@@ -113,6 +119,8 @@ function renderMore(){
     '<div style="display:flex;flex-direction:column;gap:8px;margin-top:12px">' +
     '<button class="btn" onclick="backupNow()">' + ic('down') + ' دانلود فایل پشتیبان</button>' +
     '<button class="btn gray" onclick="mergeFromFile()">' + ic('up') + ' ادغام با فایل پشتیبان (روش دو نفره بدون سرور)</button>' +
+    '<button class="btn gray" onclick="unitsBackupNow()">' + ic('building') + ' دانلود پشتیبان واحدها (فقط پروفایل و کارت‌ها)</button>' +
+    (canManage() ? '<button class="btn gray" onclick="unitsRestoreFromFile()">' + ic('up') + ' بازیابی واحدها از فایل (حساب‌ها دست‌نخورده)</button>' : '') +
     (canManage() ? '<button class="btn gray" onclick="restoreBackup()">' + ic('up') + ' بازیابی کامل از فایل (جایگزینی)</button>' : '') +
     '</div>' +
     '<div class="tiny muted" style="margin-top:8px">در اندروید بار اول Chrome اجازه دانلود می‌خواهد — «Allow» بزنید. فایل‌های <b class="num">backup-sandoogh-*</b> را چند ماه در همان پوشه نگه دارید؛ حتی اگر اپ پاک و دوباره نصب شود، با «بازیابی کامل از فایل» همه‌چیز برمی‌گردد.</div>' +
@@ -294,6 +302,93 @@ function backupNow(){
   saveDevice();
   toast('فایل پشتیبان دانلود شد ✓');
   renderCurrent();
+}
+
+/* --- پشتیبان‌گیری و بازیابی فقط واحدها (پروفایل، کارت‌ها، خودرو، ساکنین) --- */
+function unitsBackupNow(){
+  var units = JSON.parse(JSON.stringify(state.units || []));
+  var payload = {
+    sandooghUnitsBackup: 1,
+    app: 'sandoogh',
+    exportedAt: new Date().toISOString(),
+    exportedAtFa: keyOf(jToday()),
+    count: units.length,
+    units: units
+  };
+  downloadFile('backup-sandoogh-units-' + keyOf(jToday()) + '.json', JSON.stringify(payload, null, 1), 'application/json');
+  device.lastUnitsBackup = Date.now();
+  saveDevice();
+  toast('پشتیبان ' + pd(units.length) + ' واحد دانلود شد ✓');
+  renderCurrent();
+}
+function unitsRestoreExtract(data){
+  if(!data) return null;
+  if(data.sandooghUnitsBackup && Array.isArray(data.units)) return data.units;
+  if(data.sandooghPatch === 'units' && Array.isArray(data.units)) return data.units;
+  if(Array.isArray(data.units) && data.units.length && (data.settings || (!data.payments && !data.expenses))) return data.units;
+  return null;
+}
+function applyUnitsRestore(list){
+  var now = Date.now(), updated = 0, added = 0;
+  var byId = {}, byNo = {};
+  for(var i = 0; i < state.units.length; i++){
+    byId[state.units[i].id] = state.units[i];
+    byNo[String(state.units[i].no)] = state.units[i];
+  }
+  for(var j = 0; j < list.length; j++){
+    var src = list[j];
+    if(!src || typeof src !== 'object') continue;
+    var tgt = (src.id && byId[src.id]) || (src.no != null && byNo[String(src.no)]) || null;
+    if(tgt){
+      var keepId = tgt.id;
+      for(var k in src) if(k !== 'id' && k !== 'ts') tgt[k] = src[k];
+      tgt.id = keepId;
+      tgt.ts = now;
+      updated++;
+    } else if(src.no != null){
+      var rec = JSON.parse(JSON.stringify(src));
+      if(!rec.id || byId[rec.id]) rec.id = 'u' + rec.no;
+      while(byId[rec.id]) rec.id = rec.id + '_' + Math.floor(Math.random() * 10000);
+      rec.ts = now;
+      state.units.push(rec);
+      byId[rec.id] = rec;
+      byNo[String(rec.no)] = rec;
+      added++;
+    }
+  }
+  state.savedAt = now;
+  save(); ensureAllMonths(); renderAll();
+  toast(pd(updated) + ' واحد بازیابی شد' + (added ? ' · ' + pd(added) + ' واحد اضافه شد' : '') + ' — حساب‌ها دست‌نخورده ✓');
+}
+function unitsRestoreFromFile(){
+  if(!canManage()) return;
+  var inp = document.createElement('input');
+  inp.type = 'file';
+  inp.accept = '.json,application/json';
+  inp.onchange = function(){
+    var f = inp.files && inp.files[0];
+    if(!f) return;
+    var r = new FileReader();
+    r.onload = function(){
+      try{
+        var data = JSON.parse(r.result);
+        var units = unitsRestoreExtract(data);
+        if(!units || !units.length) throw new Error('bad');
+        var preview = '';
+        for(var pi = 0; pi < units.length && pi < 8; pi++){
+          var pu = units[pi] || {};
+          preview += '\n• واحد ' + pd(pu.no != null ? pu.no : '?') + ' — ' + (pu.label || pu.ownerName || '—');
+        }
+        if(units.length > 8) preview += '\n… و ' + pd(units.length - 8) + ' واحد دیگر';
+        uiConfirm('پروفایل ' + pd(units.length) + ' واحد از فایل روی واحدهای فعلی اعمال شود؟' + preview +
+          '\n\nفقط پروفایل واحدها (نام، تلفن، ساکن/مالک، خودرو، کارت‌های بانکی و...) جایگزین می‌شود. دریافت‌ها، هزینه‌ها، حساب‌ها و بدهی‌ها دست‌نخورده می‌مانند.',
+          function(){ applyUnitsRestore(units); },
+          { title:'بازیابی واحدها از فایل', yes:'بازیابی واحدها', danger:false });
+      }catch(e){ toast('فایل پشتیبان واحدها معتبر نیست'); }
+    };
+    r.readAsText(f);
+  };
+  inp.click();
 }
 function mergeFromFile(){
   var inp = document.createElement('input');

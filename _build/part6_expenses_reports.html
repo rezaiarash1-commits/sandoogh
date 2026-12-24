@@ -420,6 +420,40 @@ function shareDetailModal(shareId){
 }
 
 /* ================= فرم واحد (پروفایل) ================= */
+/* ویرایشگر چندشماره‌کارت: هر واحد می‌تواند چند کارت بانکی داشته باشد */
+function cardRowHtml(v){
+  return '<div class="ucard-row" style="display:flex;gap:6px;align-items:center;margin-bottom:6px">' +
+    '<input class="inp num ucard-inp" inputmode="numeric" value="' + esc(v || '') + '" placeholder="شماره کارت/حساب — مثلاً ۶۲۱۹۸۶۱۰XXXXXX۱۲۳۴" style="flex:1">' +
+    '<button type="button" class="iconbtn" style="background:var(--card2);color:var(--danger);flex:0 0 auto" title="حذف این کارت" onclick="removeCardRow(this)">' + ic('trash') + '</button>' +
+    '</div>';
+}
+function addCardRow(){
+  var box = $('#uCardsList');
+  if(!box) return;
+  box.insertAdjacentHTML('beforeend', cardRowHtml(''));
+  var inps = box.querySelectorAll('.ucard-inp');
+  if(inps.length) inps[inps.length - 1].focus();
+}
+function removeCardRow(btn){
+  var row = btn && btn.closest ? btn.closest('.ucard-row') : null;
+  if(!row) return;
+  var box = $('#uCardsList');
+  if(box && box.querySelectorAll('.ucard-row').length <= 1){
+    var inp = row.querySelector('.ucard-inp');
+    if(inp) inp.value = '';
+    return;
+  }
+  row.parentNode.removeChild(row);
+}
+function readUnitCards(){
+  var out = [];
+  var inps = $$('#uCardsList .ucard-inp');
+  for(var i = 0; i < inps.length; i++){
+    var digits = toEnDigits(inps[i].value || '').replace(/\D+/g, '');
+    if(digits.length >= 4 && out.indexOf(digits) < 0) out.push(digits);
+  }
+  return out;
+}
 function unitModal(unitId){
   var u = null;
   if(unitId){
@@ -434,6 +468,10 @@ function unitModal(unitId){
     var y = dt ? dt.y : t.jy, m = dt ? dt.m : t.jm, d = dt ? dt.d : t.jd;
     return dateSelectsHtml(idp, y, m, d).replace('<label>تاریخ</label>', '<label>' + label + '</label>');
   }
+  var cards0 = u ? unitCardNumbers(u) : [];
+  var cardRowsHtml = '';
+  if(!cards0.length) cardRowsHtml = cardRowHtml('');
+  else for(var ci = 0; ci < cards0.length; ci++) cardRowsHtml += cardRowHtml(cards0[ci]);
   var h = modalHead(u ? 'پروفایل ' + esc(unitName(u)) : 'افزودن واحد جدید') +
     '<div class="frow">' +
     '<div class="field"><label>شماره واحد</label><input class="inp num" id="uNo" inputmode="numeric" value="' + (u ? u.no : nextUnitNo()) + '"></div>' +
@@ -455,7 +493,7 @@ function unitModal(unitId){
     '<div class="field"><label>تلفن ساکن</label><input class="inp num" id="uPhone" inputmode="tel" value="' + esc(u ? (u.phone || '') : '') + '" placeholder="۰۹۱۲..."></div></div>' +
     '<div class="frow">' +
     '<div class="field"><label>تعداد نفرات (برای آب‌بها)</label><input class="inp num" id="uPersons" inputmode="numeric" value="' + (u ? (u.persons || 1) : 1) + '"></div>' +
-    '<div class="field"><label>شماره کارت/حساب ساکن (تشخیص خودکار واریز — چند کارت با / )</label><input class="inp num" id="uCards" inputmode="numeric" value="' + esc(u ? (u.cards || '') : '') + '" placeholder="مثلاً ۶۲۱۹۸۶۱۰XXXXXX۱۲۳۴"></div></div>' +
+    '</div>' +
     '<div id="uTenBox" style="display:' + (tenMode === 'tenant' ? 'block' : 'none') + '">' +
     dateFields('us', u ? u.tenStart : null, 'تاریخ شروع سکونت') +
     '<label class="checkitem" style="margin-bottom:6px"><input type="checkbox" id="uTenEndChk" ' + (u && u.tenEnd ? 'checked' : '') + ' onchange="document.getElementById(\'uTenEndBox\').style.display=this.checked?\'block\':\'none\'">' +
@@ -464,6 +502,12 @@ function unitModal(unitId){
     dateFields('ue', u ? u.tenEnd : null, 'تاریخ پایان سکونت') +
     '</div></div>' +
     '</div>' +
+    /* --- کارت‌های بانکی مرتبط با واحد (چندتایی) --- */
+    '<div class="sec-title" style="margin:10px 0 8px"><h2 style="font-size:13px">' + ic('bank') + ' کارت‌های بانکی واحد (چند شماره مجاز است)</h2></div>' +
+    '<div class="field"><label>شماره کارت/حساب‌هایی که با این واحد شناسایی می‌شوند</label>' +
+    '<div id="uCardsList">' + cardRowsHtml + '</div>' +
+    '<button type="button" class="btn sm ghost" style="margin-top:4px" onclick="addCardRow()">' + ic('plus') + ' افزودن شماره کارت</button>' +
+    '<div class="tiny muted" style="margin-top:6px">هر تعداد کارت می‌توانید اضافه کنید؛ واریز از هر کدام از این کارت‌ها خودکار به همین واحد وصل می‌شود.</div></div>' +
     /* --- خودرو: پلاک‌ساز بصری --- */
     (feat('cars') ? plateBuilderHtml(u) : '') +
     '<div class="frow">' +
@@ -583,7 +627,6 @@ function saveUnit(unitId){
     rec.label = $('#uLabel').value.trim();
     rec.phone = toEnDigits($('#uPhone').value.trim());
     rec.persons = Math.max(1, Math.round(parseNum($('#uPersons').value) || 1));
-    rec.cards = toEnDigits($('#uCards').value).replace(/[^\d\s\/,]+/g, ' ').trim();
     if(rec.tenancy === 'tenant'){
       rec.tenantName = rec.label;
       rec.tenStart = readDate('us');
@@ -615,6 +658,7 @@ function saveUnit(unitId){
       rec.tenEnd = null;
     }
   }
+  rec.cards = readUnitCards().join(',');
   rec.ts = Date.now(); /* برای merge همگام‌سازی */
   ensureAllMonths();
   save(); closeModal();

@@ -237,7 +237,13 @@ function reasonById(id){
 /* --- شماره کارت واحدها و تشخیص خودکار واریز --- */
 function unitCardNumbers(u){
   if(!u || !u.cards) return [];
-  return String(u.cards).split(/[^\d]+/).filter(function(s){ return s.length >= 4; });
+  var raw = Array.isArray(u.cards) ? u.cards : [u.cards];
+  var out = [];
+  for(var i = 0; i < raw.length; i++){
+    var parts = String(raw[i] == null ? '' : raw[i]).split(/[^\d]+/);
+    for(var j = 0; j < parts.length; j++) if(parts[j].length >= 4 && out.indexOf(parts[j]) < 0) out.push(parts[j]);
+  }
+  return out;
 }
 /* از متن پیام بانک: شماره کارت/کارت‌به‌کارت را با کارت ثبت‌شده واحدها تطبیق می‌دهد */
 function matchUnitByCard(text){

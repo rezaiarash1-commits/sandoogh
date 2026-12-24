@@ -13,7 +13,8 @@ function renderUnits(){
     '<input id="unitSearchInp" placeholder="جستجوی شماره، نام، تلفن یا کارت بانکی..." value="' + esc(_ui.unitSearch) + '" oninput="_ui.unitSearch=this.value;refreshUnitSearch()"></div>';
 
   h += '<div class="sec-title"><h2>واحدهای فعال (' + pd(activeUnits().length) + ')</h2>' +
-    '<span style="display:flex;gap:6px">' +
+    '<span style="display:flex;gap:6px;align-items:center">' +
+    '<button class="iconbtn sm soft" title="پشتیبان‌گیری از واحدها" onclick="unitsBackupNow()" style="width:34px;height:34px">' + ic('save') + '</button>' +
     (feat('cars') ? '<button class="btn sm ghost" onclick="plateReportModal()">' + ic('car') + ' گزارش پلاک‌ها</button>' : '') +
     '<button class="btn sm ghost" onclick="unitModal()">' + ic('plus') + ' افزودن</button></span></div>';
 
@@ -767,7 +768,7 @@ function xlsxGrid(xmlText){
       if(v.length) val = v[0].textContent;
       if(t === 's') val = _xlsxShared[+val] || '';
     }
-    val = String(val).replace(/ي/g, 'ی').replace(/ك/g, 'ک').trim();
+    val = biNorm(val);
     if(val === '') continue;
     if(!grid[row]) grid[row] = {};
     grid[row][col] = val;
@@ -842,17 +843,26 @@ function biMatchCard(cardNo){
   }
   return hits.length === 1 ? hits[0] : null;
 }
+/* استخراج نام واریزکننده از شرح سند بانکی */
+function biPayerName(desc){
+  var d = biNorm(desc || '');
+  var m = d.match(/بنام[:\s]+(.*?)(?:\s+از\s+(?:درگاه|خودپرداز|شماره)|\s*-\s*(?:شماره|کد)|\s*$)/);
+  if(!m) return '';
+  return m[1].replace(/\*+/g, ' ').replace(/\s+/g, ' ').trim();
+}
 /* تطبیق با نام واریزکننده در شرح سند (اشتراک کلمات با نام ساکن/مالک) */
 function biMatchName(desc){
-  var nm = toEnDigits(desc || '').match(/بنام[:\s]+([^-\n]*?)(?:\s+از\s|\s*-\s*|$)/);
+  var nm = biPayerName(desc);
   if(!nm) return null;
-  return biMatchUnitName(nm[1]);
+  return biMatchUnitName(nm);
 }
-/* نرمال‌سازی متن برای تطبیق نام: ی/ک عربی → فارسی، نیم‌فاصله، فاصله اضافی */
+/* نرمال‌سازی متن برای تطبیق نام: حروف نمایشی عربی (ﺍﻣﯾر...) → فارسی، ی/ک عربی → فارسی، نیم‌فاصله، فاصله اضافی */
 function biNorm(s){
-  return toEnDigits(s || '')
-    .replace(/ي/g, 'ی').replace(/ك/g, 'ک').replace(/ة/g, 'ه').replace(/ى/g, 'ی')
-    .replace(/[\u200c\u200f\u200e]/g, ' ')
+  var out = String(s == null ? '' : s);
+  try{ out = out.normalize('NFKC'); }catch(e){}
+  return toEnDigits(out)
+    .replace(/ي/g, 'ی').replace(/ك/g, 'ک').replace(/ة/g, 'ه').replace(/ى/g, 'ی').replace(/ئ/g, 'ی')
+    .replace(/[\u0640\u200c\u200f\u200e]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -938,16 +948,19 @@ function biFromDepositsGrid(grid, det){
     var date = { y: +dm[1], m: +dm[2], d: +dm[3] };
     var amount = col.amtT >= 0 && r2[col.amtT] ? xlsxNum(r2[col.amtT]) : (col.amtR >= 0 && r2[col.amtR] ? Math.round(xlsxNum(r2[col.amtR]) / 10) : 0);
     if(!(amount > 0)) continue;
-    var nm = r2[col.name] || '';
+    var nm = biNorm(r2[col.name] || '');
     var desc = nm + (col.type >= 0 && r2[col.type] ? ' · ' + r2[col.type] : '');
     var u = biMatchUnitName(nm);
-    _biRows.push({ date: date, amount: amount, desc: desc || 'واریز', unitId: u ? u.id : '' });
+    _biRows.push({ date: date, amount: amount, desc: desc || 'واریز', payer: nm, card: '', unitId: u ? u.id : '' });
   }
   if(!_biRows.length){ toast('در این فایل واریزی با تاریخ معتبر پیدا نشد'); return; }
   biRenderReview();
   toast(pd(_biRows.length) + ' واریز خوانده شد (چیدمان ریز واریزی‌ها)');
 }
 /* جدول صورت‌حساب بانک → ردیف‌های بازبینی ورود گروهی */
+function biIsBankInternalType(typ){
+  return /^(واریز سود بانکی|دریافت تسهیلات|اصلاح سند|هدیه دعوت از دوستان|برگشت کارمزد|برگشت پول|سایر|کارمزد سفارش کارت)$/.test(biNorm(typ || ''));
+}
 function biFromGrid(grid){
   var probe = biProbeStatement(grid);
   if(!probe){ toast('ستون‌های استاندارد (واریز/تاریخ) در فایل پیدا نشد'); return; }
@@ -961,7 +974,7 @@ function biFromGrid(grid){
   var div = rial ? 10 : 1;
   var t = jToday();
   _biRows = [];
-  var wds = 0;
+  var wds = 0, internal = 0;
   for(i = hRow + 1; i < grid.length; i++){
     var r2 = grid[i];
     var dep = col.dep >= 0 && r2[col.dep] ? xlsxNum(r2[col.dep]) : 0;
@@ -969,7 +982,7 @@ function biFromGrid(grid){
       if(col.wd >= 0 && r2[col.wd] && xlsxNum(r2[col.wd]) > 0) wds++;
       continue;
     }
-    /* تاریخ: متن شمسی، یا عدد سریال اکسل */
+    /* تاریخ: متن شمسی، یا عدد سریال اکسل. ردیف‌های جمع/پاورقی تاریخ ندارند و نادیده گرفته می‌شوند */
     var dstr = col.date >= 0 ? toEnDigits(r2[col.date] || '') : '';
     var dm = dstr.match(/\b(1[34]\d{2})[\/\-.](\d{1,2})[\/\-.](\d{1,2})\b/);
     var date = null;
@@ -978,17 +991,22 @@ function biFromGrid(grid){
       var g = new Date(Math.round((parseFloat(dstr) - 25569) * 86400000));
       date = d2j(g2d(g.getUTCFullYear(), g.getUTCMonth() + 1, g.getUTCDate()));
     }
+    if(col.date >= 0 && !date) continue;
     if(!date) date = { y: t.jy, m: t.jm, d: t.jd };
     var desc = col.desc >= 0 ? (r2[col.desc] || '') : r2.join(' ');
-    if(col.type >= 0 && r2[col.type] && desc.indexOf(r2[col.type]) < 0) desc = r2[col.type] + ' · ' + desc;
+    var typ = col.type >= 0 ? biNorm(r2[col.type] || '') : '';
+    if(biIsBankInternalType(typ)){ internal++; continue; }
+    if(col.type >= 0 && typ && desc.indexOf(typ) < 0) desc = typ + ' · ' + desc;
     /* تطبیق واحد: اول کارت، بعد نام واریزکننده */
-    var card = toEnDigits(desc || '').match(/کارت\s+شماره[:\s]*(\d{12,19})/);
-    var u = biMatchCard(card ? card[1] : '') || biMatchName(desc);
-    _biRows.push({ date: date, amount: Math.round(dep / div), desc: desc || 'واریز بانکی', unitId: u ? u.id : '' });
+    var cardM = desc.match(/کارت\s+شماره[:\s]*(\d{12,19})/) || desc.match(/(?:از|به)\s*کارت[:\s]+(\d{12,19})/);
+    var cardNo = cardM ? cardM[1] : '';
+    var payer = biPayerName(desc);
+    var u = biMatchCard(cardNo) || (payer ? biMatchUnitName(payer) : null) || biMatchName(desc);
+    _biRows.push({ date: date, amount: Math.round(dep / div), desc: desc || 'واریز بانکی', payer: payer, card: cardNo, unitId: u ? u.id : '' });
   }
   if(!_biRows.length){ toast('در این فایل ' + pd(wds) + ' برداشت بود و واریزی برای ورود پیدا نشد'); return; }
   biRenderReview();
-  toast(pd(_biRows.length) + ' واریز خوانده شد' + (wds ? ' · ' + pd(wds) + ' برداشت نادیده گرفته شد' : '') + (rial ? ' · ریال به تومان تبدیل شد' : ''));
+  toast(pd(_biRows.length) + ' واریز خوانده شد' + (wds ? ' · ' + pd(wds) + ' برداشت نادیده گرفته شد' : '') + (internal ? ' · ' + pd(internal) + ' ردیف غیرواریزی بانک نادیده گرفته شد' : '') + (rial ? ' · ریال به تومان تبدیل شد' : ''));
 }
 /* یک خط CSV با احترام به کوتیشن */
 function biSplitLine(line, sep){
@@ -1089,8 +1107,10 @@ function biRenderReview(){
       uopts += '<option value="' + us[j].id + '"' + (us[j].id === r.unitId ? ' selected' : '') + '>' + esc(unitName(us[j])) + '</option>';
     }
     if(r.unitId) matched++;
+    var titl = r.payer ? esc(r.payer) : esc(r.desc.slice(0, 50));
+    var meta2 = fmtJDate(r.date.y, r.date.m, r.date.d) + (r.card ? ' · کارت …' + pd(r.card.slice(-4)) : '');
     h += '<div class="rowitem" style="cursor:default;flex-wrap:wrap">' +
-      '<div class="grow" style="min-width:150px"><div class="t2 tiny">' + fmtJDate(r.date.y, r.date.m, r.date.d) + ' · ' + esc(r.desc.slice(0, 50)) + '</div></div>' +
+      '<div class="grow" style="min-width:150px"><div class="t2 tiny"><b>' + titl + '</b></div><div class="t2 tiny">' + meta2 + '</div></div>' +
       '<input class="inp sm num amt-in" style="width:120px" inputmode="decimal" value="' + group3(String(r.amount)) + '" onchange="biSetAmount(' + i + ',this)">' +
       '<select class="inp sm" style="width:auto;min-width:140px" onchange="biSetUnit(' + i + ',this.value)">' + uopts + '</select>' +
       '</div>';
