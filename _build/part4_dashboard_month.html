@@ -38,7 +38,7 @@ function renderDashboard(){
 
   h += '<div class="fab-row">' +
     '<button class="btn" onclick="receiptModal()">' + ic('plus') + ' دریافت</button>' +
-    '<button class="btn ghost" onclick="expenseModal()">' + ic('plus') + ' هزینه</button>' +
+    '<button class="btn ghost" onclick="' + (feat('shares') ? 'expenseChoiceModal()' : 'expenseModal()') + '">' + ic('plus') + ' هزینه</button>' +
     '<button class="btn gray" onclick="transferModal()">' + ic('swap') + ' انتقال</button>' +
     '</div>';
 
@@ -65,7 +65,9 @@ function renderDashboard(){
           '<div class="side money pos">+' + money(f.d.amount) + '</div></div>';
       } else if(f.t === 'exp'){
         var c = catById(f.d.cat);
-        h += '<div class="rowitem" onclick="expenseModal(' + esc(JSON.stringify(f.d.id)) + ')">' +
+        var fShare = (f.d.kind === 'utility' && f.d.shareId) ? shareById(f.d.shareId) : null;
+        var fAct = fShare ? 'shareDetailModal(' + esc(JSON.stringify(fShare.id)) + ')' : 'expenseModal(' + esc(JSON.stringify(f.d.id)) + ')';
+        h += '<div class="rowitem" onclick="' + fAct + '">' +
           '<span class="avat gray"><span class="dot" style="background:' + c.color + '"></span></span>' +
           '<div class="grow"><div class="t1">' + esc(f.d.title) + '</div>' +
           '<div class="t2">' + esc(c.name) + ' · ' + esc(accountName(f.d.accountId)) + ' · ' + fmtJDate(f.d.y, f.d.m, f.d.d) + '</div></div>' +

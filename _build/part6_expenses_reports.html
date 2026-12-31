@@ -26,7 +26,7 @@ function renderExpenses(){
   var h = '<div class="sec-title"><h2>' + ic('up') + ' هزینه‌های پرداختی ساختمان</h2></div>';
   h += '<div class="frow" style="margin-bottom:12px;align-items:center">' +
     '<div style="flex:1"><select class="inp" onchange="_ui.expFilter=this.value;renderExpenses()">' + opts + '</select></div>' +
-    '<button class="btn" onclick="expenseModal()">' + ic('plus') + ' هزینه جدید</button></div>';
+    '<button class="btn" onclick="' + (feat('shares') ? 'expenseChoiceModal()' : 'expenseModal()') + '">' + ic('plus') + ' هزینه جدید</button></div>';
 
   if(!es.length){
     h += '<div class="card"><div class="empty">' + ic('receipt') + '<div class="t">هزینه‌ای ثبت نشده</div>' +
@@ -46,7 +46,9 @@ function renderExpenses(){
         }
         extra = ' · ' + names.join('، ') + (e.unitIds.length > 3 ? ' و…' : '');
       }
-      h += '<div class="rowitem" onclick="expenseModal(' + esc(JSON.stringify(e.id)) + ')">' +
+      var linkedShare = (e.kind === 'utility' && e.shareId) ? shareById(e.shareId) : null;
+      var rowAct = linkedShare ? 'shareDetailModal(' + esc(JSON.stringify(linkedShare.id)) + ')' : 'expenseModal(' + esc(JSON.stringify(e.id)) + ')';
+      h += '<div class="rowitem" onclick="' + rowAct + '">' +
         '<span class="avat gray"><span class="dot" style="background:' + c.color + '"></span></span>' +
         '<div class="grow"><div class="t1">' + esc(e.title) + (e.kind === 'utility' ? ' <span class="badge b-info">آب/برق</span>' : '') + '</div>' +
         '<div class="t2">' + fmtJDate(e.y, e.m, e.d) + ' · ' + esc(c.name) + ' · از ' + esc(accountName(e.accountId)) + ' · ' + splitLabel(e) + extra + '</div></div>' +
@@ -92,6 +94,27 @@ function shareModeLabel(sh){
   return 'تقسیم متساوی';
 }
 
+/* انتخاب نوع هزینه: از شارژ ساختمان یا قبض آب/برق و مطالبات واحدها */
+function expenseChoiceModal(){
+  var h = modalHead('هزینه جدید') +
+    '<div class="tiny muted" style="margin-bottom:10px;line-height:1.8">کدام نوع هزینه را می‌خواهید ثبت کنید؟</div>' +
+    '<div class="rowlist" style="border:1px solid var(--line);border-radius:16px;overflow:hidden">' +
+    '<div class="rowitem" onclick="expenseModal()">' +
+    '<span class="avat gray">' + ic('receipt') + '</span>' +
+    '<div class="grow"><div class="t1">هزینه از شارژ ساختمان</div>' +
+    '<div class="t2">نظافت، آسانسور، محوطه، تعمیرات… — از شارژ جمع‌شده کم می‌شود</div></div>' +
+    '<span class="acc-arrow">' + ic('chevL') + '</span></div>';
+  if(feat('shares')){
+    h += '<div class="rowitem" onclick="shareModal()">' +
+      '<span class="avat" style="background:var(--info-soft);color:var(--info)">' + ic('drop') + '</span>' +
+      '<div class="grow"><div class="t1">قبض آب / برق و مطالبات</div>' +
+      '<div class="t2">بین واحدهای پر تقسیم و از ساکنین وصول می‌شود؛ خودکار در هزینه‌ها هم ثبت می‌شود</div></div>' +
+      '<span class="acc-arrow">' + ic('chevL') + '</span></div>';
+  }
+  h += '</div>' +
+    '<button class="btn gray block" style="margin-top:10px" onclick="closeModal()">انصراف</button>';
+  openModal(h);
+}
 function expenseModal(expId){
   var e = null;
   if(expId){
@@ -175,7 +198,8 @@ function syncShareExpense(sh, accountId){
   if(!ex){
     if(!(sh.total > 0)) return;
     ex = {
-      id: uid(), kind: 'utility', shareId: sh.id, cat: 'shabake',
+      id: uid(), title: sh.title + ' — ' + monthLabel(sh.period),
+      kind: 'utility', shareId: sh.id, cat: 'shabake',
       accountId: accountId || sh.expAcc || (activeAccounts()[0] ? activeAccounts()[0].id : ''),
       amount: sh.total, y: dt.y, m: dt.m, d: day,
       split: 'equal', unitIds: [], note: 'ثبت خودکار همراه با سهم ' + sh.title, ts: Date.now()

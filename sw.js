@@ -1,5 +1,5 @@
 ﻿/* Service Worker - ØµÙ†Ø¯ÙˆÙ‚ Ø³Ø§Ø®ØªÙ…Ø§Ù† */
-var CACHE = 'block-fund-v17';
+var CACHE = 'block-fund-v18';
 var ASSETS = [
   './',
   './index.html',
