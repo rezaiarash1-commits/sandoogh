@@ -167,14 +167,17 @@ var Sync = {
   }
 };
 
-/* --- کارت همگام‌سازی در صفحه بیشتر --- */
-function buildSyncCard(){
+/* --- وضعیت کوتاه همگام‌سازی برای کاشی صفحه بیشتر --- */
+function syncTileSub(){
   var c = Sync.cfg();
-  var stTxt = c.enabled ?
-    (Sync.status === 'on' ? '<span class="badge b-ok">متصل — آخرین همگام‌سازی: ' + (Sync.last ? new Date(Sync.last).toLocaleTimeString('fa-IR') : '—') + '</span>' :
-     Sync.status === 'error' ? '<span class="badge b-danger">خطا: ' + esc(Sync.err) + '</span>' :
-     '<span class="badge b-warn">در حال اتصال…</span>') :
-    '<span class="badge b-mut">غیرفعال</span>';
+  if(!c.enabled) return 'غیرفعال';
+  if(Sync.status === 'on') return 'متصل';
+  if(Sync.status === 'error') return 'خطا در اتصال';
+  return 'در حال اتصال…';
+}
+/* --- بدنه برگه همگام‌سازی در صفحه بیشتر --- */
+function buildSyncBody(){
+  var c = Sync.cfg();
   var body = '<div class="tiny muted" style="margin-bottom:10px">با اتصال، هر دو گوشی داده‌های مشترک می‌بینند؛ ثبت هر نفر برای دیگری (تا ~۲۰ ثانیه بعد) نمایش داده می‌شود و هیچ رکوردی در تداخل از بین نمی‌رود.</div>';
 
   /* نقش این گوشی */
@@ -205,7 +208,7 @@ function buildSyncCard(){
     (c.enabled ? '<button class="btn gray" onclick="syncDisconnect()">قطع</button>' : '') +
     '</div>' +
     (c.enabled ? '<div class="tiny muted" style="margin-top:8px">داده‌های این گوشی با سرور ادغام شد؛ برای قطع کامل فقط دکمه «قطع» را بزنید.</div>' : '');
-  return accCard('sync', 'swap', 'همگام‌سازی دو نفره', stTxt, body);
+  return body;
 }
 function setRole(r){
   device.role = r;

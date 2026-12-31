@@ -483,6 +483,46 @@ svg{ width:18px; height:18px; flex:none; }
 .inp.sm{ min-height:38px; padding:7px 10px; font-size:13.5px; border-radius:11px; }
 .led-desc{ font-size:12.5px; line-height:1.5; }
 .led-reason{ font-size:11px; color:var(--muted); }
+/* ---------- کاشی‌های صفحه بیشتر ---------- */
+.tile-sec{ display:flex; align-items:center; gap:7px; margin:18px 3px 9px; font-size:12px; font-weight:800; color:var(--muted); }
+.tile-sec:first-child{ margin-top:2px; }
+.tile-sec svg{ width:15px; height:15px; color:var(--accent2); flex:none; }
+.tile-sec::after{ content:''; flex:1; height:1px; background:var(--line); border-radius:9px; }
+.tiles{ display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; }
+.tile{
+  display:flex; flex-direction:column; align-items:center; justify-content:flex-start; gap:7px;
+  min-height:108px; padding:13px 6px 10px; margin:0;
+  background:var(--card); border:1px solid var(--glass-brd); border-radius:20px;
+  box-shadow:var(--shadow-sm); -webkit-backdrop-filter:var(--frost); backdrop-filter:var(--frost);
+  font-family:inherit; color:var(--text); cursor:pointer; text-align:center;
+  transition:transform .12s ease, box-shadow .15s;
+}
+.tile:active{ transform:scale(.96); box-shadow:var(--shadow); }
+.tile:focus-visible{ outline:2px solid var(--accent); outline-offset:2px; }
+.tile-ico{
+  width:40px; height:40px; border-radius:13px; flex:none;
+  display:flex; align-items:center; justify-content:center;
+  background:var(--accent-soft); color:var(--accent2); border:1px solid var(--glass-brd);
+}
+.tile-ico svg{ width:20px; height:20px; }
+.tile-ttl{
+  font-size:12px; font-weight:700; line-height:1.45; color:var(--text);
+  display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;
+}
+.tile-sub{
+  font-size:10px; color:var(--muted); line-height:1.4; max-width:100%;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+.tile.tone-info .tile-ico{ background:var(--info-soft); color:var(--info); }
+.tile.tone-gold .tile-ico{ background:var(--gold-soft); color:var(--gold); }
+.tile.tone-danger .tile-ico{ background:var(--danger-soft); color:var(--danger); }
+.tile.tone-danger .tile-ttl{ color:var(--danger); }
+@media (max-width:340px){
+  .tiles{ gap:7px; }
+  .tile{ min-height:100px; padding:11px 4px 9px; border-radius:17px; }
+  .tile-ico{ width:36px; height:36px; }
+  .tile-ttl{ font-size:11.5px; }
+}
 /* ---------- آکاردئون (صفحه بیشتر) ---------- */
 .card.acc{ padding:0; overflow:hidden; }
 .acc-head{
