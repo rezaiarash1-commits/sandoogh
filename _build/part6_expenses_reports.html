@@ -517,9 +517,9 @@ function unitModal(unitId){
     (feat('storage') ? '<div class="field"><label>انباری</label><input class="inp" id="uStorage" value="' + esc(u ? u.storage : '') + '" placeholder="مثلاً S1"></div>' : '') +
     '</div>' +
     '<div class="frow">' +
-    '<div class="field"><label>شارژ اختصاصی ماهانه (تومان)</label><input class="inp num amt-in" id="uCharge" inputmode="decimal" data-words="1" value="' + (u && u.chargeOverride != null ? group3(String(u.chargeOverride)) : '') + '" placeholder="خالی = پیش‌فرض ساختمان"><div class="inwords" id="uChargeWords"></div></div>' +
+    '<div class="field"><label>شارژ اختصاصی ماهانه (تومان)</label><input class="inp num amt-in" id="uCharge" inputmode="decimal" data-words="1" value="' + (u && u.chargeOverride != null ? group3(String(u.chargeOverride)) : '') + '" placeholder="خالی = شارژ پیش‌فرض سال"><div class="inwords" id="uChargeWords"></div></div>' +
     '<div class="field"><label>بدهی اولیه (تومان) — قبل از شروع استفاده از برنامه</label><input class="inp num amt-in" id="uOpenDebt" inputmode="decimal" data-words="1" value="' + (u && u.openingDebt ? group3(String(u.openingDebt)) : '') + '"><div class="inwords" id="uOpenDebtWords"></div></div></div>' +
-    '<div class="card tiny muted" style="margin-bottom:10px">' + ic('info') + ' واحد خالی: از آب‌بها و سهم‌ها حذف می‌شود و با شارژ اختصاصیِ کمتر قابل مدیریت است.</div>' +
+    '<div class="card tiny muted" style="margin-bottom:10px">' + ic('info') + ' واحد خالی: از آب‌بها و سهم‌ها حذف می‌شود و شارژ ماهانه‌اش از «شارژ واحدهای خالی» در تنظیمات (یا شارژ اختصاصی همین‌جا) می‌آید. با تغییر وضعیت سکونت، شارژ ماه‌های جاری و بعدی خودکار به‌روز می‌شود.</div>' +
     '<div class="field"><label>یادداشت</label><input class="inp" id="uNote" value="' + esc(u ? u.note : '') + '"></div>' +
     (u && canManage() ? '<button class="btn red block" style="margin-bottom:8px" onclick="deactivateUnit(\'' + u.id + '\')">' + ic('trash') + ' غیرفعال‌سازی واحد</button>' : '') +
     '<button class="btn block" onclick="saveUnit(' + esc(JSON.stringify(u ? u.id : null)) + ')">' + ic('check') + ' ذخیره پروفایل</button>';
@@ -603,6 +603,9 @@ function saveUnit(unitId){
     rec = { id:'u' + no, active:true, joinedMonth:keyOf(jToday()), parking:'', storage:'', note:'', openingDebt:0 };
     state.units.push(rec);
   }
+  /* وضعیت قبلی — برای به‌روزرسانی خودکار شارژ ماه‌های جاری/آینده وقتی سکونت یا شارژ اختصاصی عوض می‌شود */
+  var oldTen = rec.tenancy || 'owner';
+  var oldOv = rec.chargeOverride != null ? +rec.chargeOverride : null;
   rec.no = no;
   rec.ownerName = $('#uOwnerName').value.trim();
   rec.ownerPhone = toEnDigits($('#uOwnerPhone').value.trim());
@@ -660,6 +663,20 @@ function saveUnit(unitId){
   }
   rec.cards = readUnitCards().join(',');
   rec.ts = Date.now(); /* برای merge همگام‌سازی */
+  /* اگر وضعیت سکونت یا شارژ اختصاصی عوض شده، شارژ ماه‌های جاری/آینده (که دستی ویرایش نشده‌اند) به‌روز شود */
+  var curK2 = keyOf(jToday());
+  var newOv = rec.chargeOverride != null ? +rec.chargeOverride : null;
+  if(oldTen !== rec.tenancy || oldOv !== newOv){
+    for(var mkU in state.months){
+      if(mkU < curK2) continue;
+      var mmU = state.months[mkU];
+      if(!mmU || !mmU.dues || mmU.dues[rec.id] == null) continue;
+      var cfgU = chargeCfgForYear(yearOfKey(mkU));
+      var oldStdU = (oldOv != null ? oldOv : (oldTen === 'empty' ? cfgU.empty : cfgU.base));
+      var newStdU = (newOv != null ? newOv : (rec.tenancy === 'empty' ? cfgU.empty : cfgU.base));
+      if(mmU.dues[rec.id] === oldStdU && oldStdU !== newStdU){ mmU.dues[rec.id] = newStdU; mmU.ts = Date.now(); }
+    }
+  }
   ensureAllMonths();
   save(); closeModal();
   toast(window._unitConvertedEmpty ? 'ذخیره شد — واحد «خالی» شد و دوره سکونت در سابقه نگه‌داری شد ✓' : 'پروفایل واحد ذخیره شد ✓');

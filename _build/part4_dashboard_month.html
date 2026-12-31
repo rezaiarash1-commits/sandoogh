@@ -1,6 +1,6 @@
 
 /* ================= داشبورد ================= */
-var _ui = { monthCursor:null, expFilter:'all', reportYear:null, unitSearch:'', stmtUnit:null };
+var _ui = { monthCursor:null, expFilter:'all', reportYear:null, unitSearch:'', stmtUnit:null, chargeYear:null };
 
 function renderDashboard(){
   var cur = keyOf(jToday());
@@ -126,7 +126,9 @@ function renderMonth(){
       '<div class="inwords" id="mDefaultWords"></div></div>' +
       '<button class="btn sm" style="margin-bottom:1px" onclick="saveMonthDefault(\'' + k + '\')">' + ic('save') + ' ذخیره</button>' +
       '</div>' +
-      '<div class="tiny muted" style="margin-top:7px">با ذخیره، شارژ همه واحدهایی که مبلغ اختصاصی ندارند به‌روزرسانی می‌شود. برای تغییر شارژ یک واحد، از آیکون ✎ همان ردیف استفاده کنید.</div></div>';
+      '<div class="tiny muted" style="margin-top:7px">با ذخیره، شارژ واحدهای پرِ بدون مبلغ اختصاصی به‌روزرسانی می‌شود' +
+      (m.emptyDefault != null ? ' و شارژ واحدهای خالی این ماه ' + money(m.emptyDefault) + ' تومان است' : '') +
+      '. برای تغییر شارژ یک واحد، از آیکون ✎ همان ردیف استفاده کنید.</div></div>';
   } else {
     h += '<div class="card small muted"><b>شارژ پایه این ماه:</b> <span class="num">' + money(m.default || 0) + ' تومان</span> — تغییر شارژ فقط توسط مدیر</div>';
   }
@@ -224,11 +226,20 @@ function saveMonthDefault(k){
   var v = parseNum($('#mDefault').value);
   var m = state.months[k];
   var old = m.default || 0;
+  var oldE = (m.emptyDefault != null ? m.emptyDefault : old);
+  var yCfg = (state.settings.yearCharges || {})[String(yearOfKey(k))] || {};
+  var eNew = (yCfg.empty != null ? +yCfg.empty : v); /* اگر شارژ خالی برای این سال تعیین شده حفظ می‌شود وگرنه مثل پایه */
   m.default = v;
+  m.emptyDefault = eNew;
   var us = activeUnits();
   for(var i = 0; i < us.length; i++){
     var uidv = us[i].id;
-    if(m.dues[uidv] == null || m.dues[uidv] === old) m.dues[uidv] = v;
+    if(m.dues[uidv] == null) continue;
+    if(us[i].tenancy === 'empty'){
+      if(m.dues[uidv] === oldE) m.dues[uidv] = eNew;
+    } else if(m.dues[uidv] === old){
+      m.dues[uidv] = v;
+    }
   }
   m.ts = Date.now();
   save(); toast('شارژ پایه ذخیره شد'); renderMonth();

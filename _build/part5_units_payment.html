@@ -6,7 +6,7 @@ function renderUnits(){
   var us = state.units.filter(function(u){
     if(u.active === false) return false;
     if(!query) return true;
-    return (String(u.no).indexOf(query) >= 0) || (toEnDigits(u.label || '').indexOf(query) >= 0) || (toEnDigits(u.phone || '').indexOf(query) >= 0) || (toEnDigits(u.cards || '').indexOf(query) >= 0) || (toEnDigits(u.carPlate || '').indexOf(query) >= 0) || (toEnDigits(u.carType || '').indexOf(query) >= 0);
+    return (String(u.no).indexOf(query) >= 0) || (toEnDigits(u.label || '').indexOf(query) >= 0) || (toEnDigits(u.phone || '').indexOf(query) >= 0) || (toEnDigits(u.cards || '').indexOf(query) >= 0) || (toEnDigits(u.carPlate || '').indexOf(query) >= 0) || (toEnDigits(u.carType || '').indexOf(query) >= 0) || (u.carColor || '').indexOf(query) >= 0 || (u.note || '').indexOf((_ui.unitSearch || '').trim()) >= 0;
   }).sort(function(a, b){ return a.no - b.no; });
 
   var h = '<div class="searchbox">' + ic('search') +
@@ -32,6 +32,8 @@ function renderUnits(){
       var sub;
       if(u.tenancy === 'empty'){
         sub = 'خالی' + (u.ownerName ? ' · مالک: ' + esc(u.ownerName) : ' · مالک نامشخص');
+        var mNow = state.months[curMonth()];
+        if(mNow && mNow.dues[u.id] != null) sub += ' · شارژ ماه: ' + money(mNow.dues[u.id]);
       } else {
         sub = (u.tenancy === 'tenant' ? 'مستأجر' : 'مالک ساکن') + ' · ' + pd(u.persons || 1) + ' نفر';
         if(feat('cars') && u.carPlate) sub += ' · ' + esc(pd(toEnDigits(u.carPlate)));
@@ -179,7 +181,12 @@ function renderUnitSheet(){
     (feat('storage') ? pcellHtml('انباری', u.storage ? esc(u.storage) : '—') : '') +
     pcellHtml('کارت بانکی', cardsShort(u)) +
     pcellHtml('تماس ساکن', u.phone ? pd(toEnDigits(u.phone)) : '—') +
-    pcellHtml('شارژ ماهانه', u.chargeOverride != null ? money(u.chargeOverride) + ' <span class="tiny muted">(اختصاصی)</span>' : 'پیش‌فرض ساختمان') +
+    pcellHtml('شارژ ماهانه', (function(){
+      if(u.chargeOverride != null) return money(u.chargeOverride) + ' <span class="tiny muted">(اختصاصی)</span>';
+      var cfgS = chargeCfgForYear(jToday().jy);
+      var chg = (u.tenancy === 'empty' ? cfgS.empty : cfgS.base);
+      return money(chg) + ' <span class="tiny muted">' + (u.tenancy === 'empty' ? '(واحد خالی)' : '(پیش‌فرض سال)') + '</span>';
+    })()) +
     '</div>' +
     (ownNote ? '<div class="prof-note">' + ic('bank') + ' ' + ownNote + '</div>' : '') +
     (u.tenancy === 'tenant' && tenRange ? '<div class="prof-note">' + ic('calendar') + ' دوره سکونت: ' + tenRange + '</div>' : '') +

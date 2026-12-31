@@ -759,6 +759,7 @@ function migrateState(){
   if(!state.reasons){ state.reasons = []; changed = true; }
   if(!state.tombstones.reasons){ state.tombstones.reasons = {}; changed = true; }
   if(!state.settings) state.settings = {};
+  if(!state.settings.yearCharges) state.settings.yearCharges = {};
 
   /* نسخه ۱ → ۲: انتقال موجودی اولیه صندوق به حساب نقدی + شناسه قطعی واحدها */
   if(!state.version || state.version < 2){
@@ -1023,16 +1024,36 @@ function markDeleted(col, id){
 }
 
 /* --- ماه و بدهی --- */
+/* شارژ مستقل هر سال: سال → { base: شارژ واحدهای پر، empty: شارژ واحدهای خالی } */
+function yearOfKey(k){ return parseInt(String(k || '').slice(0, 4), 10) || 0; }
+function chargeCfgForYear(y){
+  var yc = (state.settings.yearCharges || {})[String(y)] || {};
+  var fb = +state.settings.defaultCharge || 0;
+  var base = (yc.base != null ? +yc.base : fb);
+  var empty = (yc.empty != null ? +yc.empty : base);
+  return { base: base, empty: empty };
+}
+/* شارژ استاندارد یک واحد در یک ماه (بدون توجه به مقدار ذخیره‌شده ماه) */
+function stdChargeForUnitMonth(u, k){
+  if(u.chargeOverride != null) return +u.chargeOverride;
+  var cfg = chargeCfgForYear(yearOfKey(k));
+  return u.tenancy === 'empty' ? cfg.empty : cfg.base;
+}
 function ensureMonth(k){
   var m = state.months[k];
-  if(!m){ m = state.months[k] = { default:(state.settings.defaultCharge||0), dues:{}, ts:Date.now() }; }
-  var dflt = (m.default != null ? m.default : (state.settings.defaultCharge||0));
+  var cfg = chargeCfgForYear(yearOfKey(k));
+  if(!m){ m = state.months[k] = { default:cfg.base, emptyDefault:cfg.empty, dues:{}, ts:Date.now() }; }
+  var dflt = (m.default != null ? m.default : cfg.base);
+  var edflt = (m.emptyDefault != null ? m.emptyDefault : (m.default != null ? m.default : cfg.empty));
   var touched = false;
   for(var i = 0; i < state.units.length; i++){
     var u = state.units[i];
     if(u.active === false) continue;
     if(u.joinedMonth && u.joinedMonth > k) continue;
-    if(m.dues[u.id] == null){ m.dues[u.id] = (u.chargeOverride != null ? u.chargeOverride : dflt); touched = true; }
+    if(m.dues[u.id] == null){
+      m.dues[u.id] = (u.chargeOverride != null ? +u.chargeOverride : (u.tenancy === 'empty' ? edflt : dflt));
+      touched = true;
+    }
   }
   if(touched) m.ts = Date.now();
   return m;
@@ -1300,7 +1321,7 @@ function applyTheme(){
 if(_mq && _mq.addEventListener) _mq.addEventListener('change', function(){ if(device && device.theme === 'auto') applyTheme(); });
 
 /* ================= داشبورد ================= */
-var _ui = { monthCursor:null, expFilter:'all', reportYear:null, unitSearch:'', stmtUnit:null };
+var _ui = { monthCursor:null, expFilter:'all', reportYear:null, unitSearch:'', stmtUnit:null, chargeYear:null };
 
 function renderDashboard(){
   var cur = keyOf(jToday());
@@ -1426,7 +1447,9 @@ function renderMonth(){
       '<div class="inwords" id="mDefaultWords"></div></div>' +
       '<button class="btn sm" style="margin-bottom:1px" onclick="saveMonthDefault(\'' + k + '\')">' + ic('save') + ' ذخیره</button>' +
       '</div>' +
-      '<div class="tiny muted" style="margin-top:7px">با ذخیره، شارژ همه واحدهایی که مبلغ اختصاصی ندارند به‌روزرسانی می‌شود. برای تغییر شارژ یک واحد، از آیکون ✎ همان ردیف استفاده کنید.</div></div>';
+      '<div class="tiny muted" style="margin-top:7px">با ذخیره، شارژ واحدهای پرِ بدون مبلغ اختصاصی به‌روزرسانی می‌شود' +
+      (m.emptyDefault != null ? ' و شارژ واحدهای خالی این ماه ' + money(m.emptyDefault) + ' تومان است' : '') +
+      '. برای تغییر شارژ یک واحد، از آیکون ✎ همان ردیف استفاده کنید.</div></div>';
   } else {
     h += '<div class="card small muted"><b>شارژ پایه این ماه:</b> <span class="num">' + money(m.default || 0) + ' تومان</span> — تغییر شارژ فقط توسط مدیر</div>';
   }
@@ -1524,11 +1547,20 @@ function saveMonthDefault(k){
   var v = parseNum($('#mDefault').value);
   var m = state.months[k];
   var old = m.default || 0;
+  var oldE = (m.emptyDefault != null ? m.emptyDefault : old);
+  var yCfg = (state.settings.yearCharges || {})[String(yearOfKey(k))] || {};
+  var eNew = (yCfg.empty != null ? +yCfg.empty : v); /* اگر شارژ خالی برای این سال تعیین شده حفظ می‌شود وگرنه مثل پایه */
   m.default = v;
+  m.emptyDefault = eNew;
   var us = activeUnits();
   for(var i = 0; i < us.length; i++){
     var uidv = us[i].id;
-    if(m.dues[uidv] == null || m.dues[uidv] === old) m.dues[uidv] = v;
+    if(m.dues[uidv] == null) continue;
+    if(us[i].tenancy === 'empty'){
+      if(m.dues[uidv] === oldE) m.dues[uidv] = eNew;
+    } else if(m.dues[uidv] === old){
+      m.dues[uidv] = v;
+    }
   }
   m.ts = Date.now();
   save(); toast('شارژ پایه ذخیره شد'); renderMonth();
@@ -1557,7 +1589,7 @@ function renderUnits(){
   var us = state.units.filter(function(u){
     if(u.active === false) return false;
     if(!query) return true;
-    return (String(u.no).indexOf(query) >= 0) || (toEnDigits(u.label || '').indexOf(query) >= 0) || (toEnDigits(u.phone || '').indexOf(query) >= 0) || (toEnDigits(u.cards || '').indexOf(query) >= 0) || (toEnDigits(u.carPlate || '').indexOf(query) >= 0) || (toEnDigits(u.carType || '').indexOf(query) >= 0);
+    return (String(u.no).indexOf(query) >= 0) || (toEnDigits(u.label || '').indexOf(query) >= 0) || (toEnDigits(u.phone || '').indexOf(query) >= 0) || (toEnDigits(u.cards || '').indexOf(query) >= 0) || (toEnDigits(u.carPlate || '').indexOf(query) >= 0) || (toEnDigits(u.carType || '').indexOf(query) >= 0) || (u.carColor || '').indexOf(query) >= 0 || (u.note || '').indexOf((_ui.unitSearch || '').trim()) >= 0;
   }).sort(function(a, b){ return a.no - b.no; });
 
   var h = '<div class="searchbox">' + ic('search') +
@@ -1583,6 +1615,8 @@ function renderUnits(){
       var sub;
       if(u.tenancy === 'empty'){
         sub = 'خالی' + (u.ownerName ? ' · مالک: ' + esc(u.ownerName) : ' · مالک نامشخص');
+        var mNow = state.months[curMonth()];
+        if(mNow && mNow.dues[u.id] != null) sub += ' · شارژ ماه: ' + money(mNow.dues[u.id]);
       } else {
         sub = (u.tenancy === 'tenant' ? 'مستأجر' : 'مالک ساکن') + ' · ' + pd(u.persons || 1) + ' نفر';
         if(feat('cars') && u.carPlate) sub += ' · ' + esc(pd(toEnDigits(u.carPlate)));
@@ -1730,7 +1764,12 @@ function renderUnitSheet(){
     (feat('storage') ? pcellHtml('انباری', u.storage ? esc(u.storage) : '—') : '') +
     pcellHtml('کارت بانکی', cardsShort(u)) +
     pcellHtml('تماس ساکن', u.phone ? pd(toEnDigits(u.phone)) : '—') +
-    pcellHtml('شارژ ماهانه', u.chargeOverride != null ? money(u.chargeOverride) + ' <span class="tiny muted">(اختصاصی)</span>' : 'پیش‌فرض ساختمان') +
+    pcellHtml('شارژ ماهانه', (function(){
+      if(u.chargeOverride != null) return money(u.chargeOverride) + ' <span class="tiny muted">(اختصاصی)</span>';
+      var cfgS = chargeCfgForYear(jToday().jy);
+      var chg = (u.tenancy === 'empty' ? cfgS.empty : cfgS.base);
+      return money(chg) + ' <span class="tiny muted">' + (u.tenancy === 'empty' ? '(واحد خالی)' : '(پیش‌فرض سال)') + '</span>';
+    })()) +
     '</div>' +
     (ownNote ? '<div class="prof-note">' + ic('bank') + ' ' + ownNote + '</div>' : '') +
     (u.tenancy === 'tenant' && tenRange ? '<div class="prof-note">' + ic('calendar') + ' دوره سکونت: ' + tenRange + '</div>' : '') +
@@ -3623,9 +3662,9 @@ function unitModal(unitId){
     (feat('storage') ? '<div class="field"><label>انباری</label><input class="inp" id="uStorage" value="' + esc(u ? u.storage : '') + '" placeholder="مثلاً S1"></div>' : '') +
     '</div>' +
     '<div class="frow">' +
-    '<div class="field"><label>شارژ اختصاصی ماهانه (تومان)</label><input class="inp num amt-in" id="uCharge" inputmode="decimal" data-words="1" value="' + (u && u.chargeOverride != null ? group3(String(u.chargeOverride)) : '') + '" placeholder="خالی = پیش‌فرض ساختمان"><div class="inwords" id="uChargeWords"></div></div>' +
+    '<div class="field"><label>شارژ اختصاصی ماهانه (تومان)</label><input class="inp num amt-in" id="uCharge" inputmode="decimal" data-words="1" value="' + (u && u.chargeOverride != null ? group3(String(u.chargeOverride)) : '') + '" placeholder="خالی = شارژ پیش‌فرض سال"><div class="inwords" id="uChargeWords"></div></div>' +
     '<div class="field"><label>بدهی اولیه (تومان) — قبل از شروع استفاده از برنامه</label><input class="inp num amt-in" id="uOpenDebt" inputmode="decimal" data-words="1" value="' + (u && u.openingDebt ? group3(String(u.openingDebt)) : '') + '"><div class="inwords" id="uOpenDebtWords"></div></div></div>' +
-    '<div class="card tiny muted" style="margin-bottom:10px">' + ic('info') + ' واحد خالی: از آب‌بها و سهم‌ها حذف می‌شود و با شارژ اختصاصیِ کمتر قابل مدیریت است.</div>' +
+    '<div class="card tiny muted" style="margin-bottom:10px">' + ic('info') + ' واحد خالی: از آب‌بها و سهم‌ها حذف می‌شود و شارژ ماهانه‌اش از «شارژ واحدهای خالی» در تنظیمات (یا شارژ اختصاصی همین‌جا) می‌آید. با تغییر وضعیت سکونت، شارژ ماه‌های جاری و بعدی خودکار به‌روز می‌شود.</div>' +
     '<div class="field"><label>یادداشت</label><input class="inp" id="uNote" value="' + esc(u ? u.note : '') + '"></div>' +
     (u && canManage() ? '<button class="btn red block" style="margin-bottom:8px" onclick="deactivateUnit(\'' + u.id + '\')">' + ic('trash') + ' غیرفعال‌سازی واحد</button>' : '') +
     '<button class="btn block" onclick="saveUnit(' + qid(u ? u.id : null) + ')">' + ic('check') + ' ذخیره پروفایل</button>';
@@ -3709,6 +3748,9 @@ function saveUnit(unitId){
     rec = { id:'u' + no, active:true, joinedMonth:keyOf(jToday()), parking:'', storage:'', note:'', openingDebt:0 };
     state.units.push(rec);
   }
+  /* وضعیت قبلی — برای به‌روزرسانی خودکار شارژ ماه‌های جاری/آینده وقتی سکونت یا شارژ اختصاصی عوض می‌شود */
+  var oldTen = rec.tenancy || 'owner';
+  var oldOv = rec.chargeOverride != null ? +rec.chargeOverride : null;
   rec.no = no;
   rec.ownerName = $('#uOwnerName').value.trim();
   rec.ownerPhone = toEnDigits($('#uOwnerPhone').value.trim());
@@ -3766,6 +3808,20 @@ function saveUnit(unitId){
   }
   rec.cards = readUnitCards().join(',');
   rec.ts = Date.now(); /* برای merge همگام‌سازی */
+  /* اگر وضعیت سکونت یا شارژ اختصاصی عوض شده، شارژ ماه‌های جاری/آینده (که دستی ویرایش نشده‌اند) به‌روز شود */
+  var curK2 = keyOf(jToday());
+  var newOv = rec.chargeOverride != null ? +rec.chargeOverride : null;
+  if(oldTen !== rec.tenancy || oldOv !== newOv){
+    for(var mkU in state.months){
+      if(mkU < curK2) continue;
+      var mmU = state.months[mkU];
+      if(!mmU || !mmU.dues || mmU.dues[rec.id] == null) continue;
+      var cfgU = chargeCfgForYear(yearOfKey(mkU));
+      var oldStdU = (oldOv != null ? oldOv : (oldTen === 'empty' ? cfgU.empty : cfgU.base));
+      var newStdU = (newOv != null ? newOv : (rec.tenancy === 'empty' ? cfgU.empty : cfgU.base));
+      if(mmU.dues[rec.id] === oldStdU && oldStdU !== newStdU){ mmU.dues[rec.id] = newStdU; mmU.ts = Date.now(); }
+    }
+  }
   ensureAllMonths();
   save(); closeModal();
   toast(window._unitConvertedEmpty ? 'ذخیره شد — واحد «خالی» شد و دوره سکونت در سابقه نگه‌داری شد ✓' : 'پروفایل واحد ذخیره شد ✓');
@@ -4510,13 +4566,46 @@ function buildSettingsCard(){
 
   var h = '<div class="card"><h3>' + ic('building') + ' تنظیمات ساختمان</h3>' +
     '<div class="field"><label>نام ساختمان</label><input class="inp" id="sName" value="' + esc(s.buildingName) + '"' + (ro ? ' disabled' : '') + '></div>' +
-    '<div class="frow">' +
-    '<div class="field"><label>شارژ پایه ماهانه (تومان)</label><input class="inp num amt-in" id="sCharge" inputmode="decimal" data-words="1" value="' + (s.defaultCharge ? group3(String(s.defaultCharge)) : '') + '"' + (ro ? ' disabled' : '') + '><div class="inwords" id="sChargeWords"></div></div>' +
     '<div class="field"><label>ماه شروع محاسبات</label>' +
-    '<div class="frow"><select class="inp" id="sStartM"' + (ro ? ' disabled' : '') + '>' + mopts + '</select><select class="inp" id="sStartY"' + (ro ? ' disabled' : '') + '>' + yopts + '</select></div></div></div>' +
+    '<div class="frow"><select class="inp" id="sStartM"' + (ro ? ' disabled' : '') + '>' + mopts + '</select><select class="inp" id="sStartY"' + (ro ? ' disabled' : '') + '>' + yopts + '</select></div></div>' +
     (ro ? '<div class="tiny muted">ویرایش تنظیمات فقط توسط مدیر</div>' :
     '<button class="btn block" onclick="saveSettings()">' + ic('check') + ' ذخیره تنظیمات</button>') +
     '</div>';
+
+  /* شارژ مستقل هر سال + شارژ جدا برای واحدهای خالی */
+  if(canManage()){
+    var curY = t.jy;
+    var selY = +(_ui.chargeYear || curY);
+    var yset = {}; yset[selY] = 1; yset[curY] = 1;
+    if(sm.y) yset[sm.y] = 1;
+    for(var ky in (s.yearCharges || {})) yset[ky] = 1;
+    var ylist = [];
+    for(var yk in yset) ylist.push(+yk);
+    for(var yadd = curY - 1; yadd <= curY + 2; yadd++) if(ylist.indexOf(yadd) < 0) ylist.push(yadd);
+    ylist.sort(function(a, b){ return b - a; });
+    var yopts2 = '';
+    for(var yi = 0; yi < ylist.length; yi++) yopts2 += '<option value="' + ylist[yi] + '"' + (ylist[yi] === selY ? ' selected' : '') + '>' + pd(ylist[yi]) + '</option>';
+    var rawY = (s.yearCharges || {})[String(selY)] || {};
+    var cfgY = chargeCfgForYear(selY);
+    var yHint = 'واحدهای پر: <b class="num">' + money(cfgY.base) + '</b> تومان · واحدهای خالی: <b class="num">' + money(cfgY.empty) + '</b> تومان';
+    var monthsY = monthList().filter(function(k){ return yearOfKey(k) === selY; });
+    yHint += (monthsY.length ? ' · ' + pd(monthsY.length) + ' ماه ساخته‌شده در این سال' : ' · هنوز ماهی در این سال ساخته نشده');
+    h += '<div class="card"><h3>' + ic('calendar') + ' شارژ هر سال (مستقل)</h3>' +
+      '<div class="field"><label>سال</label><select class="inp" id="ycYear" onchange="switchChargeYear(this.value)">' + yopts2 + '</select></div>' +
+      '<div class="frow">' +
+      '<div class="field"><label>شارژ ماهانه واحدهای پر (تومان)</label><input class="inp num amt-in" id="ycBase" inputmode="decimal" data-words="1" value="' + (cfgY.base ? group3(String(cfgY.base)) : '') + '" placeholder="مثلاً ۴۵۰٬۰۰۰"><div class="inwords" id="ycBaseWords"></div></div>' +
+      '<div class="field"><label>شارژ ماهانه واحدهای خالی (تومان)</label><input class="inp num amt-in" id="ycEmpty" inputmode="decimal" data-words="1" value="' + (rawY.empty != null ? group3(String(rawY.empty)) : '') + '" placeholder="خالی = مثل واحدهای پر"><div class="inwords" id="ycEmptyWords"></div></div>' +
+      '</div>' +
+      '<div class="tiny muted" id="ycHint" style="margin-bottom:9px">' + yHint + '</div>' +
+      '<div class="frow">' +
+      '<button class="btn" style="flex:1" onclick="saveYearCharge()">' + ic('save') + ' ذخیره شارژ سال</button>' +
+      '<button class="btn ghost" style="flex:1" onclick="applyYearCharge()">' + ic('check') + ' اعمال روی ماه‌های این سال</button>' +
+      '</div>' +
+      '<div class="tiny muted" style="margin-top:8px">هر سال شارژ خودش را دارد (قبلی، فعلی و سال‌های بعد جدا). «اعمال روی ماه‌های این سال» شارژ ماه‌های ساخته‌شده آن سال را با شارژ جدید به‌روز می‌کند؛ واحدهای دارای شارژ اختصاصی و ویرایش‌های دستی دست‌نخورده می‌مانند.</div></div>';
+  } else {
+    var cfgRo = chargeCfgForYear(t.jy);
+    h += '<div class="card small muted"><b>شارژ سال ' + pd(t.jy) + ':</b> واحدهای پر ' + money(cfgRo.base) + ' تومان · واحدهای خالی ' + money(cfgRo.empty) + ' تومان — تغییر فقط توسط مدیر</div>';
+  }
 
   /* شارژ ماهانه همه واحدها در یک جدول */
   if(canManage()){
@@ -4527,7 +4616,7 @@ function buildSettingsCard(){
       rows += '<tr><td class="num muted">' + pd(u.no) + '</td>' +
         '<td class="small">' + esc(u.label || ('واحد ' + pd(u.no))) + '</td>' +
         '<td class="lft"><input class="inp sm num amt-in" style="width:130px;text-align:left" id="chg' + u.id + '" inputmode="decimal" value="' + (u.chargeOverride != null ? group3(String(u.chargeOverride)) : '') + '" placeholder="پیش‌فرض"></td>' +
-        '<td class="tiny muted num" style="white-space:nowrap">' + (u.chargeOverride != null ? 'اختصاصی' : money(s.defaultCharge)) + '</td></tr>';
+        '<td class="tiny muted num" style="white-space:nowrap">' + (u.chargeOverride != null ? 'اختصاصی' : (u.tenancy === 'empty' ? 'خالی: ' : '') + money(u.tenancy === 'empty' ? chargeCfgForYear(t.jy).empty : chargeCfgForYear(t.jy).base)) + '</td></tr>';
     }
     h += '<div class="card"><h3>' + ic('coin') + ' شارژ ماهانه واحدها</h3>' +
       '<div class="tiny muted" style="margin-bottom:8px">مبلغ هر واحد را جدا از پیش‌فرض تعیین کنید تا هنگام «ثبت دریافت» سریع باشد. «پیش‌فرض» یعنی همان شارژ پایه ساختمان.</div>' +
@@ -4567,7 +4656,6 @@ function saveSettings(){
   if(!canManage()) return;
   var s = state.settings;
   s.buildingName = $('#sName').value.trim() || 'ساختمان من';
-  s.defaultCharge = parseNum($('#sCharge').value);
   var ny = +$('#sStartY').value, nm = +$('#sStartM').value;
   var nk = mKey(ny, nm);
   if(nk !== s.startMonth){
@@ -4576,6 +4664,71 @@ function saveSettings(){
   }
   s.ts = Date.now();
   save(); renderHeader(); toast('تنظیمات ذخیره شد ✓'); renderMore();
+}
+/* انتخاب سال در کارت شارژ سالانه — بدون رندر مجدد کل صفحه */
+function switchChargeYear(y){
+  y = +y;
+  _ui.chargeYear = y;
+  var s = state.settings, raw = (s.yearCharges || {})[String(y)] || {};
+  var cfg = chargeCfgForYear(y);
+  var b = $('#ycBase'), e = $('#ycEmpty');
+  if(b){ b.value = cfg.base ? group3(String(cfg.base)) : ''; amountInputChanged(b, true); }
+  if(e){ e.value = raw.empty != null ? group3(String(raw.empty)) : ''; amountInputChanged(e, true); }
+  var hint = $('#ycHint');
+  if(hint){
+    var ms = monthList().filter(function(k){ return yearOfKey(k) === y; });
+    hint.innerHTML = 'واحدهای پر: <b class="num">' + money(cfg.base) + '</b> تومان · واحدهای خالی: <b class="num">' + money(cfg.empty) + '</b> تومان' +
+      (ms.length ? ' · ' + pd(ms.length) + ' ماه ساخته‌شده در این سال' : ' · هنوز ماهی در این سال ساخته نشده');
+  }
+}
+function saveYearCharge(){
+  if(!canManage()) return;
+  var y = +$('#ycYear').value;
+  var base = parseNum($('#ycBase').value);
+  var eVal = $('#ycEmpty').value.trim();
+  var empty = eVal === '' ? null : parseNum(eVal);
+  var yc = state.settings.yearCharges || (state.settings.yearCharges = {});
+  yc[String(y)] = { base: base, empty: empty };
+  if(y === jToday().jy) state.settings.defaultCharge = base;
+  state.settings.ts = Date.now();
+  save();
+  toast('شارژ سال ' + pd(y) + ' ذخیره شد ✓ (ماه‌های جدید همین شارژ را می‌گیرند)');
+  renderMore();
+}
+function applyYearCharge(){
+  if(!canManage()) return;
+  var y = +$('#ycYear').value;
+  var base = parseNum($('#ycBase').value);
+  var eVal = $('#ycEmpty').value.trim();
+  var empty = eVal === '' ? null : parseNum(eVal);
+  var eFinal = empty != null ? empty : base;
+  var ms = monthList().filter(function(k){ return yearOfKey(k) === y; });
+  if(!ms.length){ toast('در سال ' + pd(y) + ' ماهی ساخته نشده است'); return; }
+  uiConfirm('شارژ سال ' + pd(y) + ' روی ' + pd(ms.length) + ' ماه ساخته‌شده اعمال شود؟\nواحدهای پر ' + money(base) + ' و واحدهای خالی ' + money(eFinal) + ' تومان می‌شوند. واحدهای دارای شارژ اختصاصی دست‌نخورده می‌مانند.', function(){
+    var yc = state.settings.yearCharges || (state.settings.yearCharges = {});
+    yc[String(y)] = { base: base, empty: empty };
+    if(y === jToday().jy) state.settings.defaultCharge = base;
+    state.settings.ts = Date.now();
+    var us = state.units, ch = 0;
+    for(var i = 0; i < ms.length; i++){
+      var k = ms[i], m = state.months[k];
+      if(!m) continue;
+      m.default = base;
+      m.emptyDefault = eFinal;
+      m.ts = Date.now();
+      for(var j = 0; j < us.length; j++){
+        var u = us[j];
+        if(u.active === false) continue;
+        if(u.joinedMonth && u.joinedMonth > k) continue;
+        if(u.chargeOverride != null) continue;
+        m.dues[u.id] = (u.tenancy === 'empty' ? eFinal : base);
+        ch++;
+      }
+    }
+    save();
+    toast('شارژ سال ' + pd(y) + ' اعمال شد (' + pd(ch) + ' ردیف) ✓');
+    renderMore();
+  }, { title:'اعمال شارژ سالانه', yes:'اعمال شود' });
 }
 function saveAllCharges(){
   if(!canManage()) return;
@@ -4593,8 +4746,10 @@ function saveAllCharges(){
       u.ts = Date.now();
       cnt++;
       if(applyCur && state.months[cur]){
-        state.months[cur].dues[u.id] = (newVal != null ? newVal : (state.months[cur].default || 0));
-        state.months[cur].ts = Date.now();
+        var mcur = state.months[cur];
+        var dfltCur = (u.tenancy === 'empty' ? (mcur.emptyDefault != null ? mcur.emptyDefault : (mcur.default || 0)) : (mcur.default || 0));
+        mcur.dues[u.id] = (newVal != null ? newVal : dfltCur);
+        mcur.ts = Date.now();
       }
     }
   }

@@ -72,6 +72,7 @@ function migrateState(){
   if(!state.reasons){ state.reasons = []; changed = true; }
   if(!state.tombstones.reasons){ state.tombstones.reasons = {}; changed = true; }
   if(!state.settings) state.settings = {};
+  if(!state.settings.yearCharges) state.settings.yearCharges = {};
 
   /* نسخه ۱ → ۲: انتقال موجودی اولیه صندوق به حساب نقدی + شناسه قطعی واحدها */
   if(!state.version || state.version < 2){
@@ -336,16 +337,36 @@ function markDeleted(col, id){
 }
 
 /* --- ماه و بدهی --- */
+/* شارژ مستقل هر سال: سال → { base: شارژ واحدهای پر، empty: شارژ واحدهای خالی } */
+function yearOfKey(k){ return parseInt(String(k || '').slice(0, 4), 10) || 0; }
+function chargeCfgForYear(y){
+  var yc = (state.settings.yearCharges || {})[String(y)] || {};
+  var fb = +state.settings.defaultCharge || 0;
+  var base = (yc.base != null ? +yc.base : fb);
+  var empty = (yc.empty != null ? +yc.empty : base);
+  return { base: base, empty: empty };
+}
+/* شارژ استاندارد یک واحد در یک ماه (بدون توجه به مقدار ذخیره‌شده ماه) */
+function stdChargeForUnitMonth(u, k){
+  if(u.chargeOverride != null) return +u.chargeOverride;
+  var cfg = chargeCfgForYear(yearOfKey(k));
+  return u.tenancy === 'empty' ? cfg.empty : cfg.base;
+}
 function ensureMonth(k){
   var m = state.months[k];
-  if(!m){ m = state.months[k] = { default:(state.settings.defaultCharge||0), dues:{}, ts:Date.now() }; }
-  var dflt = (m.default != null ? m.default : (state.settings.defaultCharge||0));
+  var cfg = chargeCfgForYear(yearOfKey(k));
+  if(!m){ m = state.months[k] = { default:cfg.base, emptyDefault:cfg.empty, dues:{}, ts:Date.now() }; }
+  var dflt = (m.default != null ? m.default : cfg.base);
+  var edflt = (m.emptyDefault != null ? m.emptyDefault : (m.default != null ? m.default : cfg.empty));
   var touched = false;
   for(var i = 0; i < state.units.length; i++){
     var u = state.units[i];
     if(u.active === false) continue;
     if(u.joinedMonth && u.joinedMonth > k) continue;
-    if(m.dues[u.id] == null){ m.dues[u.id] = (u.chargeOverride != null ? u.chargeOverride : dflt); touched = true; }
+    if(m.dues[u.id] == null){
+      m.dues[u.id] = (u.chargeOverride != null ? +u.chargeOverride : (u.tenancy === 'empty' ? edflt : dflt));
+      touched = true;
+    }
   }
   if(touched) m.ts = Date.now();
   return m;
