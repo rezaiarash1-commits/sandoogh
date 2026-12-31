@@ -403,38 +403,83 @@ select.inp{ appearance:none; background-image:linear-gradient(45deg, transparent
 svg{ width:18px; height:18px; flex:none; }
 .t1 svg{ width:15px; height:15px; color:var(--accent2); vertical-align:-2px; }
 .prof-note svg{ width:13px; height:13px; color:var(--muted); vertical-align:-2px; margin-left:5px; }
-/* ---------- تقویم انتخاب تاریخ ---------- */
+/* ---------- تقویم انتخاب تاریخ و ماه (جمع‌وجور) ---------- */
 .datebtn{
   width:100%; display:flex; align-items:center; gap:10px;
   border:1.5px solid var(--line); background:var(--input-bg); color:var(--text);
-  border-radius:14px; padding:11px 13px; font-family:inherit; font-size:14px; font-weight:700;
-  cursor:pointer; min-height:46px; transition:border-color .15s, box-shadow .15s;
+  border-radius:14px; padding:8px 10px; font-family:inherit; font-size:14px; font-weight:700;
+  cursor:pointer; min-height:46px; transition:border-color .15s, box-shadow .15s, background .15s;
+  text-align:right;
 }
 .datebtn:active{ border-color:var(--accent); box-shadow:var(--ring); }
-.datebtn svg{ width:19px; height:19px; color:var(--accent2); flex:none; }
-.datebtn span{ flex:1; text-align:right; min-width:0; }
+.datebtn:focus-visible{ outline:2px solid var(--accent); outline-offset:2px; }
+.datebtn > svg:first-child{
+  width:32px; height:32px; padding:7px; box-sizing:border-box; border-radius:10px;
+  background:var(--accent-soft); color:var(--accent2); flex:none;
+}
+.datebtn > span:not(.db-arrow){ flex:1; text-align:right; min-width:0; line-height:1.5; }
+.datebtn .db-arrow{ color:var(--muted); flex:none; display:flex; align-items:center; }
+.datebtn .db-arrow svg{ width:15px; height:15px; }
 #calRoot{ z-index:95; }
-.cal-head{ display:flex; align-items:center; gap:7px; margin-bottom:10px; }
-.cal-head .cur{ flex:1; text-align:center; font-weight:700; font-size:15px; min-width:0; }
+#calRoot .sheet{
+  max-width:390px; padding:8px 14px calc(14px + env(safe-area-inset-bottom));
+  border-radius:24px 24px 0 0;
+}
+.cal-head{ display:flex; align-items:center; gap:6px; margin-bottom:8px; }
+.cal-head .cal-ttl{ flex:1; font-size:14.5px; font-weight:800; margin:0 4px; }
 .cal-navbtn{
-  width:38px; height:38px; border-radius:12px; border:1px solid var(--line); background:var(--input-bg);
+  width:34px; height:34px; border-radius:11px; border:1px solid var(--line); background:var(--input-bg);
   color:var(--text); display:flex; align-items:center; justify-content:center; cursor:pointer; flex:none;
+  transition:background .15s;
 }
-.cal-navbtn svg{ width:17px; height:17px; }
-.cal-ysel{ width:92px !important; flex:none; min-height:38px !important; padding:6px 8px !important; font-size:13px !important; }
-.cal-grid{ display:grid; grid-template-columns:repeat(7,1fr); gap:3px; text-align:center; }
-.cal-wd{ font-size:10.5px; color:var(--muted); padding:4px 0; font-weight:700; }
+.cal-navbtn:active{ background:var(--card2); }
+.cal-navbtn svg{ width:16px; height:16px; }
+.cal-pickers{ display:flex; gap:6px; flex:1; justify-content:center; }
+.cal-pickers select{
+  appearance:none; -webkit-appearance:none;
+  border:1px solid var(--line); background:var(--card2); color:var(--text);
+  border-radius:11px; padding:6px 10px; min-height:34px; font-family:inherit;
+  font-size:13px; font-weight:700; cursor:pointer; text-align:center; text-align-last:center;
+}
+.cal-pickers select:focus-visible{ outline:2px solid var(--accent); outline-offset:1px; }
+.cal-pickers .cal-msel{ width:88px; }
+.cal-pickers .cal-ysel{ width:72px; font-variant-numeric:tabular-nums; }
+.cal-closebtn{
+  width:32px; height:32px; border-radius:10px; border:0; background:var(--card2); color:var(--muted);
+  display:flex; align-items:center; justify-content:center; cursor:pointer; flex:none;
+}
+.cal-closebtn svg{ width:15px; height:15px; }
+.cal-grid{ display:grid; grid-template-columns:repeat(7,1fr); gap:2px; text-align:center; }
+.cal-wd{ font-size:10px; color:var(--muted); padding:2px 0 5px; font-weight:700; }
 .cal-day{
-  border:0; background:transparent; font-family:inherit; font-size:13.5px; font-weight:700;
-  color:var(--text); border-radius:11px; padding:9px 0; cursor:pointer;
-  font-variant-numeric:tabular-nums;
+  border:0; background:transparent; font-family:inherit; font-size:13px; font-weight:700;
+  color:var(--text); border-radius:50%; padding:0; cursor:pointer;
+  font-variant-numeric:tabular-nums; aspect-ratio:1/1; max-width:38px; width:100%; margin:0 auto;
+  display:flex; align-items:center; justify-content:center; transition:background .12s, transform .1s;
 }
-.cal-day:active{ background:var(--card2); }
+.cal-day:active{ background:var(--card2); transform:scale(.94); }
+.cal-day.fri{ color:var(--danger); }
 .cal-day.today{ box-shadow:inset 0 0 0 1.5px var(--accent); color:var(--accent2); }
-.cal-day.sel{ background:var(--grad-btn); color:#fff !important; box-shadow:none; }
+.cal-day.sel{ background:var(--grad-btn); color:#fff !important; box-shadow:0 3px 10px rgba(47,107,79,.28); }
 .cal-day.empty{ visibility:hidden; }
-.cal-quick{ display:flex; gap:8px; margin-top:12px; }
-.cal-quick .btn{ flex:1; }
+.cal-quick{ display:flex; gap:8px; margin-top:10px; }
+.cal-quick .btn{ flex:1; min-height:40px; padding:8px 12px; font-size:13px; }
+/* انتخاب ماه/سال (دوره) */
+.mp-grid{ display:grid; grid-template-columns:repeat(3,1fr); gap:7px; }
+.mp-item{
+  border:1px solid var(--line); background:var(--input-bg); color:var(--text);
+  border-radius:12px; padding:10px 0; font-family:inherit; font-size:13px; font-weight:700;
+  cursor:pointer; transition:background .12s, transform .1s;
+}
+.mp-item:active{ transform:scale(.96); }
+.mp-item.today{ box-shadow:inset 0 0 0 1.5px var(--accent); color:var(--accent2); }
+.mp-item.sel{ background:var(--grad-btn); color:#fff; border-color:transparent; box-shadow:0 3px 10px rgba(47,107,79,.28); }
+.cal-yrbar{ display:flex; align-items:center; justify-content:center; gap:8px; margin-bottom:10px; }
+.cal-yrbar .cal-ysel{
+  width:86px !important; min-height:34px; border:1px solid var(--line); background:var(--card2);
+  color:var(--text); border-radius:11px; padding:6px 10px; font-family:inherit; font-size:13px;
+  font-weight:700; text-align:center; text-align-last:center; appearance:none; -webkit-appearance:none;
+}
 .inp.sm{ min-height:38px; padding:7px 10px; font-size:13.5px; border-radius:11px; }
 .led-desc{ font-size:12.5px; line-height:1.5; }
 .led-reason{ font-size:11px; color:var(--muted); }

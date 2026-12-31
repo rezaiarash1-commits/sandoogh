@@ -263,7 +263,7 @@ function shareModal(shareId){
     '<div class="card tiny muted" style="margin-bottom:12px;line-height:1.9">' + ic('info') + ' <b>سازوکار:</b> ۱) عنوان و دوره را مشخص کنید ۲) مبلغ کل یا تعرفه خانوار را وارد کنید تا سهم هر واحد بدهکار شود ۳) قبض به‌صورت خودکار در «هزینه‌های ساختمان» هم ثبت می‌شود ۴) وصول از هر واحد: ثبت دریافت → «آب‌بها / مطالبات» ۵) وضعیت وصول در «جزئیات و وصول» دیده می‌شود.</div>' +
     '<div class="frow">' +
     '<div class="field"><label>عنوان</label><input class="inp" id="shTitle" value="' + esc(title) + '" placeholder="مثلاً آب‌بها"></div>' +
-    '<div class="field"><label>دوره (ماه)</label><select class="inp" id="shPeriod">' + monthOptionsHtml(sh ? sh.period : keyOf(jToday()), false) + '</select></div></div>' +
+    '<div class="field"><label>دوره (ماه)</label>' + monthPickerHtml('shPeriod', sh ? sh.period : keyOf(jToday())) + '</div></div>' +
     '<div class="field" id="shTotalBox"' + (_shMode === 'tier' ? ' style="display:none"' : '') + '><label>مبلغ کل دوره (تومان) — برای محاسبه خودکار</label><input class="inp num amt-in" id="shTotal" inputmode="decimal" data-words="1" value="' + (total ? group3(String(total)) : '') + '" placeholder="مثلاً ۱٬۵۰۰٬۰۰۰"><div class="inwords" id="shTotalWords"></div></div>' +
     '<div id="shTierBox"' + (_shMode === 'tier' ? '' : ' style="display:none"') + '>' +
     '<div class="field"><label>تعرفه هر اندازه خانوار (تومان) — مبلغ ثابت برای هر خانوار</label>' +

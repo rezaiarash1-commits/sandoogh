@@ -403,38 +403,83 @@ select.inp{ appearance:none; background-image:linear-gradient(45deg, transparent
 svg{ width:18px; height:18px; flex:none; }
 .t1 svg{ width:15px; height:15px; color:var(--accent2); vertical-align:-2px; }
 .prof-note svg{ width:13px; height:13px; color:var(--muted); vertical-align:-2px; margin-left:5px; }
-/* ---------- تقویم انتخاب تاریخ ---------- */
+/* ---------- تقویم انتخاب تاریخ و ماه (جمع‌وجور) ---------- */
 .datebtn{
   width:100%; display:flex; align-items:center; gap:10px;
   border:1.5px solid var(--line); background:var(--input-bg); color:var(--text);
-  border-radius:14px; padding:11px 13px; font-family:inherit; font-size:14px; font-weight:700;
-  cursor:pointer; min-height:46px; transition:border-color .15s, box-shadow .15s;
+  border-radius:14px; padding:8px 10px; font-family:inherit; font-size:14px; font-weight:700;
+  cursor:pointer; min-height:46px; transition:border-color .15s, box-shadow .15s, background .15s;
+  text-align:right;
 }
 .datebtn:active{ border-color:var(--accent); box-shadow:var(--ring); }
-.datebtn svg{ width:19px; height:19px; color:var(--accent2); flex:none; }
-.datebtn span{ flex:1; text-align:right; min-width:0; }
+.datebtn:focus-visible{ outline:2px solid var(--accent); outline-offset:2px; }
+.datebtn > svg:first-child{
+  width:32px; height:32px; padding:7px; box-sizing:border-box; border-radius:10px;
+  background:var(--accent-soft); color:var(--accent2); flex:none;
+}
+.datebtn > span:not(.db-arrow){ flex:1; text-align:right; min-width:0; line-height:1.5; }
+.datebtn .db-arrow{ color:var(--muted); flex:none; display:flex; align-items:center; }
+.datebtn .db-arrow svg{ width:15px; height:15px; }
 #calRoot{ z-index:95; }
-.cal-head{ display:flex; align-items:center; gap:7px; margin-bottom:10px; }
-.cal-head .cur{ flex:1; text-align:center; font-weight:700; font-size:15px; min-width:0; }
+#calRoot .sheet{
+  max-width:390px; padding:8px 14px calc(14px + env(safe-area-inset-bottom));
+  border-radius:24px 24px 0 0;
+}
+.cal-head{ display:flex; align-items:center; gap:6px; margin-bottom:8px; }
+.cal-head .cal-ttl{ flex:1; font-size:14.5px; font-weight:800; margin:0 4px; }
 .cal-navbtn{
-  width:38px; height:38px; border-radius:12px; border:1px solid var(--line); background:var(--input-bg);
+  width:34px; height:34px; border-radius:11px; border:1px solid var(--line); background:var(--input-bg);
   color:var(--text); display:flex; align-items:center; justify-content:center; cursor:pointer; flex:none;
+  transition:background .15s;
 }
-.cal-navbtn svg{ width:17px; height:17px; }
-.cal-ysel{ width:92px !important; flex:none; min-height:38px !important; padding:6px 8px !important; font-size:13px !important; }
-.cal-grid{ display:grid; grid-template-columns:repeat(7,1fr); gap:3px; text-align:center; }
-.cal-wd{ font-size:10.5px; color:var(--muted); padding:4px 0; font-weight:700; }
+.cal-navbtn:active{ background:var(--card2); }
+.cal-navbtn svg{ width:16px; height:16px; }
+.cal-pickers{ display:flex; gap:6px; flex:1; justify-content:center; }
+.cal-pickers select{
+  appearance:none; -webkit-appearance:none;
+  border:1px solid var(--line); background:var(--card2); color:var(--text);
+  border-radius:11px; padding:6px 10px; min-height:34px; font-family:inherit;
+  font-size:13px; font-weight:700; cursor:pointer; text-align:center; text-align-last:center;
+}
+.cal-pickers select:focus-visible{ outline:2px solid var(--accent); outline-offset:1px; }
+.cal-pickers .cal-msel{ width:88px; }
+.cal-pickers .cal-ysel{ width:72px; font-variant-numeric:tabular-nums; }
+.cal-closebtn{
+  width:32px; height:32px; border-radius:10px; border:0; background:var(--card2); color:var(--muted);
+  display:flex; align-items:center; justify-content:center; cursor:pointer; flex:none;
+}
+.cal-closebtn svg{ width:15px; height:15px; }
+.cal-grid{ display:grid; grid-template-columns:repeat(7,1fr); gap:2px; text-align:center; }
+.cal-wd{ font-size:10px; color:var(--muted); padding:2px 0 5px; font-weight:700; }
 .cal-day{
-  border:0; background:transparent; font-family:inherit; font-size:13.5px; font-weight:700;
-  color:var(--text); border-radius:11px; padding:9px 0; cursor:pointer;
-  font-variant-numeric:tabular-nums;
+  border:0; background:transparent; font-family:inherit; font-size:13px; font-weight:700;
+  color:var(--text); border-radius:50%; padding:0; cursor:pointer;
+  font-variant-numeric:tabular-nums; aspect-ratio:1/1; max-width:38px; width:100%; margin:0 auto;
+  display:flex; align-items:center; justify-content:center; transition:background .12s, transform .1s;
 }
-.cal-day:active{ background:var(--card2); }
+.cal-day:active{ background:var(--card2); transform:scale(.94); }
+.cal-day.fri{ color:var(--danger); }
 .cal-day.today{ box-shadow:inset 0 0 0 1.5px var(--accent); color:var(--accent2); }
-.cal-day.sel{ background:var(--grad-btn); color:#fff !important; box-shadow:none; }
+.cal-day.sel{ background:var(--grad-btn); color:#fff !important; box-shadow:0 3px 10px rgba(47,107,79,.28); }
 .cal-day.empty{ visibility:hidden; }
-.cal-quick{ display:flex; gap:8px; margin-top:12px; }
-.cal-quick .btn{ flex:1; }
+.cal-quick{ display:flex; gap:8px; margin-top:10px; }
+.cal-quick .btn{ flex:1; min-height:40px; padding:8px 12px; font-size:13px; }
+/* انتخاب ماه/سال (دوره) */
+.mp-grid{ display:grid; grid-template-columns:repeat(3,1fr); gap:7px; }
+.mp-item{
+  border:1px solid var(--line); background:var(--input-bg); color:var(--text);
+  border-radius:12px; padding:10px 0; font-family:inherit; font-size:13px; font-weight:700;
+  cursor:pointer; transition:background .12s, transform .1s;
+}
+.mp-item:active{ transform:scale(.96); }
+.mp-item.today{ box-shadow:inset 0 0 0 1.5px var(--accent); color:var(--accent2); }
+.mp-item.sel{ background:var(--grad-btn); color:#fff; border-color:transparent; box-shadow:0 3px 10px rgba(47,107,79,.28); }
+.cal-yrbar{ display:flex; align-items:center; justify-content:center; gap:8px; margin-bottom:10px; }
+.cal-yrbar .cal-ysel{
+  width:86px !important; min-height:34px; border:1px solid var(--line); background:var(--card2);
+  color:var(--text); border-radius:11px; padding:6px 10px; font-family:inherit; font-size:13px;
+  font-weight:700; text-align:center; text-align-last:center; appearance:none; -webkit-appearance:none;
+}
 .inp.sm{ min-height:38px; padding:7px 10px; font-size:13.5px; border-radius:11px; }
 .led-desc{ font-size:12.5px; line-height:1.5; }
 .led-reason{ font-size:11px; color:var(--muted); }
@@ -1949,9 +1994,23 @@ function monthOptionsHtml(sel, newestFirst){
   return o;
 }
 
-/* ---------- تقویم انتخاب تاریخ ---------- */
+/* ---------- تقویم انتخاب تاریخ (جمع‌وجور) ---------- */
 var _calIdp = null, _calY = 0, _calM = 0, _calD = 1, _calSel = null;
+var _mpIdp = null, _mpY = 0;
 var CAL_WD = ['ش', 'ی', 'د', 'س', 'چ', 'پ', 'ج'];
+function calYearOptions(centerY){
+  var t = jToday();
+  var top = Math.max(t.jy + 1, centerY + 3);
+  var bot = Math.min(t.jy - 20, centerY - 3);
+  var ys = '';
+  for(var yy = top; yy >= bot; yy--) ys += '<option value="' + yy + '"' + (yy === centerY ? ' selected' : '') + '>' + pd(yy) + '</option>';
+  return ys;
+}
+function calMonthOptions(sel){
+  var o = '';
+  for(var m = 1; m <= 12; m++) o += '<option value="' + m + '"' + (m === sel ? ' selected' : '') + '>' + JMONTHS[m - 1] + '</option>';
+  return o;
+}
 function openCalendar(idp){
   _calIdp = idp;
   var t = jToday();
@@ -1969,6 +2028,7 @@ function calNav(dir){
   if(_calM < 1){ _calM = 12; _calY--; }
   renderCalendar();
 }
+function calSetM(m){ _calM = +m; renderCalendar(); }
 function calSetY(y){ _calY = +y; renderCalendar(); }
 function calPick(d){
   _calD = d;
@@ -1995,31 +2055,90 @@ function renderCalendar(){
   var days = jDaysInMonth(_calY, _calM);
   var g = d2g(j2d(_calY, _calM, 1));
   var firstWd = (new Date(g.gy, g.gm - 1, g.gd).getDay() + 1) % 7; /* شنبه ستون اول */
-  var ys = '';
-  for(var yy = t.jy + 1; yy >= t.jy - 10; yy--) ys += '<option value="' + yy + '"' + (yy === _calY ? ' selected' : '') + '>' + pd(yy) + '</option>';
   var cells = '';
   for(var w = 0; w < firstWd; w++) cells += '<span class="cal-day empty"></span>';
   for(var d = 1; d <= days; d++){
     var cls = 'cal-day';
+    if((firstWd + d - 1) % 7 === 6) cls += ' fri';
     if(t.jy === _calY && t.jm === _calM && t.jd === d) cls += ' today';
     if(_calSel && _calSel.y === _calY && _calSel.m === _calM && _calSel.d === d) cls += ' sel';
-    cells += '<button type="button" class="' + cls + '" onclick="calPick(' + d + ')">' + pd(d) + '</button>';
+    cells += '<button type="button" class="' + cls + '" aria-label="' + d + '" onclick="calPick(' + d + ')">' + pd(d) + '</button>';
   }
   var wds = '';
   for(var q = 0; q < 7; q++) wds += '<span class="cal-wd">' + CAL_WD[q] + '</span>';
   $('#calSheet').innerHTML =
-    '<div class="grip"></div><div class="sheet-head"><h3>انتخاب تاریخ</h3>' +
-    '<button class="iconbtn" style="background:var(--card2);color:var(--muted)" onclick="closeCalendar()">' + ic('x') + '</button></div>' +
+    '<div class="grip"></div>' +
     '<div class="cal-head">' +
-    '<button type="button" class="cal-navbtn" onclick="calNav(-1)">' + ic('chevR') + '</button>' +
-    '<div class="cur">' + JMONTHS[_calM - 1] + '</div>' +
-    '<select class="inp cal-ysel" onchange="calSetY(this.value)">' + ys + '</select>' +
-    '<button type="button" class="cal-navbtn" onclick="calNav(1)">' + ic('chevL') + '</button>' +
+    '<button type="button" class="cal-navbtn" aria-label="ماه قبل" onclick="calNav(-1)">' + ic('chevR') + '</button>' +
+    '<div class="cal-pickers">' +
+    '<select class="cal-msel" aria-label="ماه" onchange="calSetM(this.value)">' + calMonthOptions(_calM) + '</select>' +
+    '<select class="cal-ysel" aria-label="سال" onchange="calSetY(this.value)">' + calYearOptions(_calY) + '</select>' +
+    '</div>' +
+    '<button type="button" class="cal-navbtn" aria-label="ماه بعد" onclick="calNav(1)">' + ic('chevL') + '</button>' +
+    '<button type="button" class="cal-closebtn" aria-label="بستن" onclick="closeCalendar()">' + ic('x') + '</button>' +
     '</div>' +
     '<div class="cal-grid">' + wds + cells + '</div>' +
     '<div class="cal-quick">' +
     '<button type="button" class="btn sm gray" onclick="calToday()">' + ic('calendar') + ' امروز</button>' +
     '<button type="button" class="btn sm" onclick="calApply()">' + ic('check') + ' تأیید</button>' +
+    '</div>';
+}
+
+/* ---------- انتخاب دوره (ماه/سال) برای سهم و قبض ---------- */
+function monthPickerHtml(idp, val){
+  if(!val) val = keyOf(jToday());
+  return '<input type="hidden" id="' + idp + '" value="' + val + '">' +
+    '<button type="button" class="datebtn" onclick="openMonthPicker(\'' + idp + '\')">' + ic('calendar') +
+    '<span id="' + idp + 'Lbl">' + monthLabel(val) + '</span>' +
+    '<span class="db-arrow">' + ic('chevL') + '</span></button>';
+}
+function openMonthPicker(idp){
+  _mpIdp = idp;
+  var val = $('#' + idp).value || keyOf(jToday());
+  var p = parseKey(val);
+  _mpY = p.y || jToday().jy;
+  renderMonthPicker();
+  $('#calRoot').classList.add('open');
+}
+function mpNav(dir){ _mpY += dir; renderMonthPicker(); }
+function mpSetY(y){ _mpY = +y || _mpY; renderMonthPicker(); }
+function mpPick(m){
+  var val = mKey(_mpY, +m);
+  $('#' + _mpIdp).value = val;
+  var lbl = $('#' + _mpIdp + 'Lbl');
+  if(lbl) lbl.textContent = monthLabel(val);
+  closeCalendar();
+}
+function mpToday(){
+  var val = keyOf(jToday());
+  $('#' + _mpIdp).value = val;
+  var lbl = $('#' + _mpIdp + 'Lbl');
+  if(lbl) lbl.textContent = monthLabel(val);
+  closeCalendar();
+}
+function renderMonthPicker(){
+  var t = jToday();
+  var sel = parseKey($('#' + _mpIdp).value || keyOf(t));
+  var items = '';
+  for(var m = 1; m <= 12; m++){
+    var cls = 'mp-item';
+    if(sel.y === _mpY && sel.m === m) cls += ' sel';
+    if(t.jy === _mpY && t.jm === m) cls += ' today';
+    items += '<button type="button" class="' + cls + '" onclick="mpPick(' + m + ')">' + JMONTHS[m - 1] + '</button>';
+  }
+  $('#calSheet').innerHTML =
+    '<div class="grip"></div>' +
+    '<div class="cal-head">' +
+    '<button type="button" class="cal-navbtn" aria-label="سال قبل" onclick="mpNav(-1)">' + ic('chevR') + '</button>' +
+    '<div class="cal-pickers">' +
+    '<select class="cal-ysel" aria-label="سال" onchange="mpSetY(this.value)">' + calYearOptions(_mpY) + '</select>' +
+    '</div>' +
+    '<button type="button" class="cal-navbtn" aria-label="سال بعد" onclick="mpNav(1)">' + ic('chevL') + '</button>' +
+    '<button type="button" class="cal-closebtn" aria-label="بستن" onclick="closeCalendar()">' + ic('x') + '</button>' +
+    '</div>' +
+    '<div class="mp-grid">' + items + '</div>' +
+    '<div class="cal-quick">' +
+    '<button type="button" class="btn sm gray" onclick="mpToday()">' + ic('calendar') + ' ماه جاری</button>' +
     '</div>';
 }
 
@@ -2030,7 +2149,8 @@ function dateSelectsHtml(idp, y, m, d, label){
     '<input type="hidden" id="' + idp + 'M" value="' + m + '">' +
     '<input type="hidden" id="' + idp + 'D" value="' + d + '">' +
     '<button type="button" class="datebtn" onclick="openCalendar(\'' + idp + '\')">' + ic('calendar') +
-    '<span id="' + idp + 'Lbl">' + jFullDate(y, m, d) + '</span></button></div>';
+    '<span id="' + idp + 'Lbl">' + jFullDate(y, m, d) + '</span>' +
+    '<span class="db-arrow">' + ic('chevL') + '</span></button></div>';
 }
 function readDate(idp){
   var y = +$('#' + idp + 'Y').value, m = +$('#' + idp + 'M').value, d = +$('#' + idp + 'D').value;
@@ -3462,7 +3582,7 @@ function shareModal(shareId){
     '<div class="card tiny muted" style="margin-bottom:12px;line-height:1.9">' + ic('info') + ' <b>سازوکار:</b> ۱) عنوان و دوره را مشخص کنید ۲) مبلغ کل یا تعرفه خانوار را وارد کنید تا سهم هر واحد بدهکار شود ۳) قبض به‌صورت خودکار در «هزینه‌های ساختمان» هم ثبت می‌شود ۴) وصول از هر واحد: ثبت دریافت → «آب‌بها / مطالبات» ۵) وضعیت وصول در «جزئیات و وصول» دیده می‌شود.</div>' +
     '<div class="frow">' +
     '<div class="field"><label>عنوان</label><input class="inp" id="shTitle" value="' + esc(title) + '" placeholder="مثلاً آب‌بها"></div>' +
-    '<div class="field"><label>دوره (ماه)</label><select class="inp" id="shPeriod">' + monthOptionsHtml(sh ? sh.period : keyOf(jToday()), false) + '</select></div></div>' +
+    '<div class="field"><label>دوره (ماه)</label>' + monthPickerHtml('shPeriod', sh ? sh.period : keyOf(jToday())) + '</div></div>' +
     '<div class="field" id="shTotalBox"' + (_shMode === 'tier' ? ' style="display:none"' : '') + '><label>مبلغ کل دوره (تومان) — برای محاسبه خودکار</label><input class="inp num amt-in" id="shTotal" inputmode="decimal" data-words="1" value="' + (total ? group3(String(total)) : '') + '" placeholder="مثلاً ۱٬۵۰۰٬۰۰۰"><div class="inwords" id="shTotalWords"></div></div>' +
     '<div id="shTierBox"' + (_shMode === 'tier' ? '' : ' style="display:none"') + '>' +
     '<div class="field"><label>تعرفه هر اندازه خانوار (تومان) — مبلغ ثابت برای هر خانوار</label>' +
