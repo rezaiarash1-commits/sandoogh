@@ -630,5 +630,7 @@ function applyTheme(){
   var t = (device && device.theme) || 'auto';
   var dark = t === 'dark' || (t === 'auto' && _mq && _mq.matches);
   document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+  var mt = document.querySelector('meta[name="theme-color"]');
+  if(mt) mt.setAttribute('content', dark ? '#191814' : '#e8e1d5');
 }
 if(_mq && _mq.addEventListener) _mq.addEventListener('change', function(){ if(device && device.theme === 'auto') applyTheme(); });
