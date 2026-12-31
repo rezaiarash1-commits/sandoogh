@@ -92,104 +92,45 @@ function shareModeLabel(sh){
   return 'تقسیم متساوی';
 }
 
-var _expSplit = 'equal';
-var _expUnits = [];
-var _expKind = 'charge';
-var _expShareMode = 'persons';
 function expenseModal(expId){
   var e = null;
   if(expId){
-    for(var i = 0; i < state.expenses.length; i++) if(state.expenses[i].id === expId) e = state.expenses[i];
+    e = expenseById(expId);
     if(!e) return;
+    /* هزینه‌های آب/برق از سهم ساخته شده‌اند؛ ویرایش از همان بخش انجام می‌شود */
+    if(e.kind === 'utility' && e.shareId && shareById(e.shareId)){
+      openModal(modalHead('هزینه آب/برق') +
+        '<div class="card small" style="margin-bottom:12px;line-height:1.9">' + ic('info') + ' این هزینه همراه با سهم آب‌بها ثبت شده است و از بخش «آب‌بها و مطالبات از واحدها» مدیریت می‌شود. برای ویرایش مبلغ یا نحوه تقسیم، سهم مربوطه را باز کنید.</div>' +
+        '<div class="frow" style="flex-wrap:wrap">' +
+        '<button class="btn" onclick="shareModal(' + esc(JSON.stringify(e.shareId)) + ')">' + ic('edit') + ' ویرایش سهم آب‌بها</button>' +
+        '<button class="btn gray" onclick="closeModal()">بستن</button>' +
+        '</div>');
+      return;
+    }
   }
   var t = jToday();
   var ttl = e ? e.title : '', amt = e ? e.amount : '', cat = e ? e.cat : 'nazafat';
   var yy = e ? e.y : t.jy, mm = e ? e.m : t.jm, dd = e ? e.d : t.jd;
   var note = e ? (e.note || '') : '';
   var accSel = e ? e.accountId : (activeAccounts()[0] ? activeAccounts()[0].id : '');
-  _expSplit = (e && e.split === 'units') ? 'units' : 'equal';
-  _expUnits = e && e.unitIds ? e.unitIds.slice() : [];
-  _expKind = e ? (e.kind || 'charge') : 'charge';
-  _expShareMode = 'persons';
-  if(e && e.shareId){
-    var lsh = shareById(e.shareId);
-    if(lsh && lsh.mode === 'equal') _expShareMode = 'equal';
-  }
 
   var copts = '';
   for(var c = 0; c < CATS.length; c++) copts += '<option value="' + CATS[c].id + '"' + (CATS[c].id === cat ? ' selected' : '') + '>' + CATS[c].name + '</option>';
 
   var h = modalHead(e ? 'ویرایش هزینه' : 'ثبت هزینه جدید') +
-    '<div class="field"><label>نوع هزینه</label><div class="seg" id="eKindSeg">' +
-    '<button type="button" class="' + (_expKind === 'charge' ? 'sel' : '') + '" data-v="charge" onclick="setExpKind(\'charge\')">هزینه از شارژ</button>' +
-    '<button type="button" class="' + (_expKind === 'utility' ? 'sel' : '') + '" data-v="utility" onclick="setExpKind(\'utility\')">سهم آب/برق ساکنین</button>' +
-    '</div><div class="tiny muted" style="margin-top:5px" id="eKindHint">' + expKindHint() + '</div></div>' +
-    '<div class="field"><label id="eTitleLbl">' + (_expKind === 'utility' ? 'عنوان (مثلاً قبض آب ساختمان)' : 'عنوان هزینه از شارژ') + '</label>' +
-    '<input class="inp" id="eTitle" value="' + esc(ttl) + '" list="eTitleSuggestions" placeholder="' + (_expKind === 'utility' ? 'مثلاً قبض آب مشترک — پاییز' : 'مثلاً نظافت بلوک، محوطه، آسانسور…') + '">' +
-    '<datalist id="eTitleSuggestions"><option value="نظافت بلوک"><option value="محوطه"><option value="آسانسور"><option value="نگهبانی"><option value="شماره‌گذاری و تعمیرات"><option value="قبض آب مشترک"><option value="قبض برق مشترک"><option value="قبض گاز مشترک"></datalist></div>' +
+    '<div class="card tiny muted" style="margin-bottom:12px;line-height:1.85">' + ic('info') + ' این هزینه از شارژ جمع‌آوری‌شده پرداخت می‌شود و بین واحدها تقسیم نمی‌شود. قبض آب/برق که بین ساکنین تقسیم می‌شود را از «آب‌بها و مطالبات از واحدها ← سهم جدید» ثبت کنید تا هم‌زمان در هزینه‌ها هم ثبت شود.</div>' +
+    '<div class="field"><label>عنوان هزینه</label>' +
+    '<input class="inp" id="eTitle" value="' + esc(ttl) + '" list="eTitleSuggestions" placeholder="مثلاً نظافت بلوک، محوطه، آسانسور…">' +
+    '<datalist id="eTitleSuggestions"><option value="نظافت بلوک"><option value="محوطه"><option value="آسانسور"><option value="نگهبانی"><option value="شماره‌گذاری و تعمیرات"></datalist></div>' +
     '<div class="frow">' +
     '<div class="field"><label>مبلغ (تومان)</label><input class="inp num amt-in" id="eAmount" inputmode="decimal" data-words="1" value="' + (amt ? group3(String(amt)) : '') + '"><div class="inwords" id="eAmountWords"></div></div>' +
     '<div class="field"><label>دسته</label><select class="inp" id="eCat">' + copts + '</select></div></div>' +
     '<div class="field"><label>پرداخت از حساب</label><select class="inp" id="eAcc">' + accountOptionsHtml(accSel) + '</select></div>' +
     dateSelectsHtml('e', yy, mm, dd) +
-    /* نوع آب/برق: سهم هر واحد خودکار ساخته می‌شود */
-    '<div class="field" id="eShareModeField"' + (_expKind === 'utility' ? '' : ' style="display:none"') + '>' +
-    '<label>تقسیم خودکار بین ساکنین (سهم هر واحد ساخته می‌شود)</label><div class="radio-row" id="eShareModeRow">' +
-    '<span class="radio-pill' + (_expShareMode === 'persons' ? ' sel' : '') + '" data-v="persons" onclick="setExpShareMode(\'persons\')">بر اساس نفرات</span>' +
-    '<span class="radio-pill' + (_expShareMode === 'equal' ? ' sel' : '') + '" data-v="equal" onclick="setExpShareMode(\'equal\')">متساوی بین واحدهای پر</span>' +
-    '</div><div class="tiny muted" style="margin-top:5px">با ذخیره، سهم هر واحد پر خودکار محاسبه و در «آب‌بها و مطالبات» برای وصول ثبت می‌شود (واحد خالی سهم نمی‌گیرد).</div></div>' +
-    '<div class="field" id="eSplitField"' + (_expKind === 'utility' ? ' style="display:none"' : '') + '><label>نحوه تقسیم بین واحدها (برای گزارش شفافیت)</label><div class="radio-row" id="eSplitRow">' +
-    '<span class="radio-pill' + (_expSplit === 'equal' ? ' sel' : '') + '" data-v="equal" onclick="setExpSplit(\'equal\')">متساوی بین همه</span>' +
-    '<span class="radio-pill' + (_expSplit === 'units' ? ' sel' : '') + '" data-v="units" onclick="setExpSplit(\'units\')">واحدهای مشخص</span>' +
-    '</div></div>' +
-    '<div class="field" id="eUnitsBox" style="display:none"><label>واحدهای مشمول را انتخاب کنید</label><div class="checklist" id="eUnitsList"></div></div>' +
     '<div class="field"><label>یادداشت (اختیاری)</label><input class="inp" id="eNote" value="' + esc(note) + '"></div>' +
     (e && canManage() ? '<button class="btn red block" style="margin-bottom:8px" onclick="deleteExpense(\'' + e.id + '\')">' + ic('trash') + ' حذف هزینه</button>' : '') +
     '<button class="btn block" onclick="saveExpense(' + esc(JSON.stringify(e ? e.id : null)) + ')">' + ic('check') + ' ذخیره</button>';
   openModal(h);
-  renderExpUnitsList();
-}
-function expKindHint(){
-  return _expKind === 'utility'
-    ? 'آب/برق ساکنین: با ذخیره، هزینه در لیست هزینه‌ها ثبت و سهم هر واحد پر خودکار ساخته می‌شود (واحد خالی سهم نمی‌گیرد).'
-    : 'از شارژ: هزینه‌های جاری ساختمان که از پول شارژ پرداخت می‌شود (محوطه، نظافت بلوک، آسانسور و…).';
-}
-function setExpKind(v){
-  _expKind = v;
-  $$('#eKindSeg button').forEach(function(b){ b.classList.toggle('sel', b.getAttribute('data-v') === v); });
-  var hint = $('#eKindHint'); if(hint) hint.textContent = expKindHint();
-  var lbl = $('#eTitleLbl');
-  if(lbl) lbl.textContent = v === 'utility' ? 'عنوان (مثلاً قبض آب ساختمان)' : 'عنوان هزینه از شارژ';
-  var smf = $('#eShareModeField'), sf = $('#eSplitField'), ub = $('#eUnitsBox');
-  if(smf) smf.style.display = v === 'utility' ? 'block' : 'none';
-  if(sf) sf.style.display = v === 'utility' ? 'none' : 'block';
-  if(ub && v === 'utility') ub.style.display = 'none';
-}
-function setExpShareMode(v){
-  _expShareMode = v;
-  $$('#eShareModeRow .radio-pill').forEach(function(p){ p.classList.toggle('sel', p.getAttribute('data-v') === v); });
-}
-function setExpSplit(v){
-  _expSplit = v;
-  $$('#eSplitRow .radio-pill').forEach(function(p){ p.classList.toggle('sel', p.getAttribute('data-v') === v); });
-  var box = $('#eUnitsBox');
-  if(box) box.style.display = v === 'units' ? 'block' : 'none';
-}
-function renderExpUnitsList(){
-  var box = $('#eUnitsList');
-  if(!box) return;
-  var us = activeUnits().slice().sort(function(a, b){ return a.no - b.no; });
-  var h = '';
-  for(var i = 0; i < us.length; i++){
-    var u = us[i], on = _expUnits.indexOf(u.id) >= 0;
-    h += '<label class="checkitem"><input type="checkbox" ' + (on ? 'checked' : '') + ' onchange="toggleExpUnit(\'' + u.id + '\',this.checked)">' +
-      '<span>' + esc(unitName(u)) + '</span></label>';
-  }
-  box.innerHTML = h;
-}
-function toggleExpUnit(id, on){
-  if(on){ if(_expUnits.indexOf(id) < 0) _expUnits.push(id); }
-  else { _expUnits = _expUnits.filter(function(x){ return x !== id; }); }
 }
 /* محاسبه سهم هر واحد برای یک سهم (آب‌بها) — واحدهای پر (غیرخالی) */
 function applyShareComputation(rec, total, rates){
@@ -225,28 +166,49 @@ function applyShareComputation(rec, total, rates){
     if(!rec.total) rec.total = 0;
   }
 }
+/* همگام‌سازی هزینه وابسته به سهم آب‌بها (ثبت خودکار در هر دو بخش) */
+function syncShareExpense(sh, accountId){
+  if(!sh) return;
+  var ex = sh.expenseId ? expenseById(sh.expenseId) : null;
+  var dt = parseKey(sh.period), t = jToday();
+  var day = (dt.y === t.jy && dt.m === t.jm) ? t.jd : 15;
+  if(!ex){
+    if(!(sh.total > 0)) return;
+    ex = {
+      id: uid(), kind: 'utility', shareId: sh.id, cat: 'shabake',
+      accountId: accountId || sh.expAcc || (activeAccounts()[0] ? activeAccounts()[0].id : ''),
+      amount: sh.total, y: dt.y, m: dt.m, d: day,
+      split: 'equal', unitIds: [], note: 'ثبت خودکار همراه با سهم ' + sh.title, ts: Date.now()
+    };
+    state.expenses.push(ex);
+    sh.expenseId = ex.id;
+    return;
+  }
+  ex.title = sh.title + ' — ' + monthLabel(sh.period);
+  ex.amount = sh.total || ex.amount;
+  ex.kind = 'utility';
+  ex.shareId = sh.id;
+  ex.y = dt.y; ex.m = dt.m; ex.d = day;
+  if(accountId) ex.accountId = accountId;
+  if(sh.note != null) ex.note = 'ثبت خودکار همراه با سهم ' + sh.title;
+  ex.ts = Date.now();
+}
 function saveExpense(expId){
   var title = $('#eTitle').value.trim();
   var amount = parseNum($('#eAmount').value);
   if(!title){ toast('عنوان هزینه را وارد کنید'); return; }
   if(amount <= 0){ toast('مبلغ را وارد کنید'); return; }
-  if(_expKind !== 'utility' && _expSplit === 'units' && !_expUnits.length){ toast('حداقل یک واحد را انتخاب کنید'); return; }
   var dt = readDate('e');
-  var prevShareId = null;
-  if(expId){
-    var oldExp = expenseById(expId);
-    if(oldExp) prevShareId = oldExp.shareId || null;
-  }
   var rec = {
     id: expId || uid(),
     title: title,
-    kind: _expKind,
+    kind: 'charge',
     cat: $('#eCat').value,
     accountId: $('#eAcc').value,
     amount: amount,
     y: dt.y, m: dt.m, d: dt.d,
-    split: _expKind === 'utility' ? 'equal' : _expSplit,
-    unitIds: (_expKind !== 'utility' && _expSplit === 'units') ? _expUnits.slice() : [],
+    split: 'equal',
+    unitIds: [],
     note: $('#eNote').value.trim(),
     shareId: null,
     ts: Date.now()
@@ -256,42 +218,8 @@ function saveExpense(expId){
   } else {
     state.expenses.push(rec);
   }
-  /* نوع آب/برق ساکنین → سهم بین واحدهای پر خودکار ساخته/به‌روز می‌شود */
-  if(_expKind === 'utility'){
-    var sh = prevShareId ? shareById(prevShareId) : null;
-    if(!sh){
-      for(var s = 0; s < (state.shares || []).length; s++) if(state.shares[s].expenseId === rec.id){ sh = state.shares[s]; break; }
-    }
-    if(!sh){
-      sh = { id: uid(), ts: Date.now() };
-      state.shares.push(sh);
-    }
-    sh.title = title;
-    sh.period = mKey(dt.y, dt.m);
-    sh.mode = _expShareMode;
-    sh.note = rec.note;
-    sh.rates = null;
-    sh.expenseId = rec.id;
-    sh.ts = Date.now();
-    applyShareComputation(sh, amount, null);
-    rec.shareId = sh.id;
-  } else if(prevShareId){
-    /* هزینه از حالت آب/برق به شارژ تغییر کرد → سهم وابسته اگر دریافتی ندارد حذف شود */
-    var oldSh = shareById(prevShareId);
-    if(oldSh){
-      var hasPay = false;
-      for(var p = 0; p < state.payments.length; p++) if(state.payments[p].shareId === prevShareId){ hasPay = true; break; }
-      if(hasPay){
-        oldSh.expenseId = null;
-        toast('هزینه ذخیره شد؛ سهم قبلی به‌خاطر دریافت‌های ثبت‌شده حفظ شد');
-      } else {
-        state.shares = state.shares.filter(function(x){ return x.id !== prevShareId; });
-        markDeleted('shares', prevShareId);
-      }
-    }
-  }
   save(); closeModal();
-  toast(_expKind === 'utility' ? 'هزینه ثبت شد و سهم بین واحدهای پر ساخته شد ✓' : 'هزینه ثبت شد ✓');
+  toast('هزینه ثبت شد ✓');
   renderAll();
 }
 function deleteExpense(expId){
@@ -332,7 +260,7 @@ function shareModal(shareId){
   var note = sh ? (sh.note || '') : '';
 
   var h = modalHead(sh ? 'ویرایش سهم' : 'سهم جدید (آب‌بها / مطالبات)') +
-    '<div class="card tiny muted" style="margin-bottom:12px;line-height:1.9">' + ic('info') + ' <b>سازوکار:</b> ۱) عنوان و دوره را مشخص کنید ۲) مبلغ کل یا تعرفه خانوار را وارد کنید تا سهم هر واحد بدهکار شود ۳) اگر تیک «ثبت همزمان به‌عنوان هزینه» باشد، قبض از صندوق پرداخت می‌شود ۴) وصول از هر واحد: ثبت دریافت → «آب‌بها / مطالبات» ۵) وضعیت وصول در «جزئیات و وصول» دیده می‌شود.</div>' +
+    '<div class="card tiny muted" style="margin-bottom:12px;line-height:1.9">' + ic('info') + ' <b>سازوکار:</b> ۱) عنوان و دوره را مشخص کنید ۲) مبلغ کل یا تعرفه خانوار را وارد کنید تا سهم هر واحد بدهکار شود ۳) قبض به‌صورت خودکار در «هزینه‌های ساختمان» هم ثبت می‌شود ۴) وصول از هر واحد: ثبت دریافت → «آب‌بها / مطالبات» ۵) وضعیت وصول در «جزئیات و وصول» دیده می‌شود.</div>' +
     '<div class="frow">' +
     '<div class="field"><label>عنوان</label><input class="inp" id="shTitle" value="' + esc(title) + '" placeholder="مثلاً آب‌بها"></div>' +
     '<div class="field"><label>دوره (ماه)</label><select class="inp" id="shPeriod">' + monthOptionsHtml(sh ? sh.period : keyOf(jToday()), false) + '</select></div></div>' +
@@ -350,9 +278,9 @@ function shareModal(shareId){
     '<button type="button" class="' + (_shMode === 'manual' ? 'sel' : '') + '" data-v="manual" onclick="setShMode(\'manual\')">دستی</button>' +
     '</div><div class="tiny muted" id="shModeHint" style="margin-top:6px">' + shModeHint() + '</div></div>' +
     '<div class="field"><label>یادداشت (اختیاری)</label><input class="inp" id="shNote" value="' + esc(note) + '"></div>' +
-    (!sh ? '<label class="checkitem" style="border:1.5px solid var(--line);border-radius:12px;margin-bottom:10px"><input type="checkbox" id="shAsExpense" checked>' +
-      '<span>همزمان به‌عنوان هزینه ساختمان ثبت شود (پرداخت از حساب:)</span></label>' +
-    '<select class="inp" id="shExpAcc" style="margin-bottom:10px">' + accountOptionsHtml(activeAccounts()[0] ? activeAccounts()[0].id : '') + '</select>' : '') +
+    (!sh ? '<div class="field"><label>پرداخت قبض از حساب (ثبت خودکار در هزینه‌ها)</label>' +
+      '<select class="inp" id="shExpAcc">' + accountOptionsHtml(activeAccounts()[0] ? activeAccounts()[0].id : '') + '</select>' +
+      '<div class="tiny muted" style="margin-top:5px">با ذخیره، این قبض به‌صورت خودکار در «هزینه‌های پرداختی ساختمان» هم ثبت می‌شود.</div></div>' : '') +
     (sh && canManage() ? '<button class="btn red block" style="margin-bottom:8px" onclick="deleteShare(\'' + sh.id + '\')">' + ic('trash') + ' حذف سهم</button>' : '') +
     '<button class="btn block" onclick="saveShare(' + esc(JSON.stringify(sh ? sh.id : null)) + ')">' + ic('check') + ' ذخیره و محاسبه سهم‌ها</button>';
   openModal(h);
@@ -434,31 +362,12 @@ function saveShare(shareId){
   rec.rates = rates;
   /* محاسبه و فریز سهم‌ها — واحد خالی از آب‌بها و سهم‌ها حذف است */
   applyShareComputation(rec, total, rates);
-  /* ثبت همزمان به‌عنوان هزینه (و اتصال دوطرفه به سهم) */
-  if(isNew && $('#shAsExpense') && $('#shAsExpense').checked && rec.total > 0){
-    var dt = parseKey(rec.period);
-    var expId2 = uid();
-    state.expenses.push({
-      id: expId2, title: title + ' — ' + monthLabel(rec.period),
-      kind: 'utility', shareId: rec.id,
-      cat: 'shabake', accountId: $('#shExpAcc').value,
-      amount: rec.total, y: dt.y, m: dt.m, d: 15,
-      split: 'equal', unitIds: [], note: 'ثبت خودکار همراه با سهم ' + title, ts: Date.now()
-    });
-    rec.expenseId = expId2;
-    rec.ts = Date.now();
-  } else if(rec.expenseId){
-    /* ویرایش سهمِ وصل به هزینه → مبلغ/عنوان/ماه هزینه هم همگام شود */
-    var ex = expenseById(rec.expenseId);
-    if(ex){
-      var dtEx = parseKey(rec.period);
-      ex.title = title + ' — ' + monthLabel(rec.period);
-      ex.amount = rec.total || ex.amount;
-      ex.y = dtEx.y; ex.m = dtEx.m; ex.ts = Date.now();
-    }
-  }
+  /* ثبت خودکار در هزینه‌های ساختمان + همگام‌سازی در ویرایش (اتصال دوطرفه) */
+  var expAcc = $('#shExpAcc') ? $('#shExpAcc').value : null;
+  if(expAcc) rec.expAcc = expAcc;
+  syncShareExpense(rec, expAcc || rec.expAcc || null);
   save(); closeModal();
-  toast(isNew ? 'سهم‌ها محاسبه شد ✓' : 'سهم به‌روزرسانی شد ✓');
+  toast(isNew ? (rec.expenseId ? 'سهم محاسبه و هزینه هم ثبت شد ✓' : 'سهم‌ها محاسبه شد ✓') : 'سهم و هزینه وابسته به‌روزرسانی شد ✓');
   _shTierRates = null;
   if(isNew) shareDetailModal(rec.id);
   else renderAll();
