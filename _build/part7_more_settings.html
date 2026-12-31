@@ -1,15 +1,35 @@
 
 /* ================= صفحه بیشتر (گزارش، پشتیبان، همگام، تنظیمات) ================= */
+function moreOpenMap(){ if(!_ui.moreOpen) _ui.moreOpen = {}; return _ui.moreOpen; }
+function accCard(id, icon, title, sub, body, cls){
+  var open = !!moreOpenMap()[id];
+  return '<div class="card acc' + (cls ? ' ' + cls : '') + (open ? ' open' : '') + '" id="msec-' + id + '">' +
+    '<button type="button" class="acc-head" aria-expanded="' + (open ? 'true' : 'false') + '" aria-controls="mbody-' + id + '" onclick="toggleMoreSec(\'' + id + '\')">' +
+    '<span class="acc-ico">' + ic(icon) + '</span>' +
+    '<span class="acc-ttl"><span class="acc-title">' + title + '</span>' + (sub ? '<span class="acc-sub">' + sub + '</span>' : '') + '</span>' +
+    '<span class="acc-arrow">' + ic('chevL') + '</span>' +
+    '</button>' +
+    '<div class="acc-body" id="mbody-' + id + '">' + body + '</div>' +
+    '</div>';
+}
+function toggleMoreSec(id){
+  var map = moreOpenMap();
+  map[id] = !map[id];
+  var card = document.getElementById('msec-' + id);
+  if(card){
+    card.classList.toggle('open', map[id]);
+    var btn = card.querySelector('.acc-head');
+    if(btn) btn.setAttribute('aria-expanded', map[id] ? 'true' : 'false');
+  }
+}
 function renderMore(){
   var h = '';
 
   /* ---- امکانات برنامه (فعال/غیرفعال) ---- */
-  h += '<div class="card"><h3>' + ic('sliders') + ' امکانات برنامه</h3>' +
-    '<div class="tiny muted" style="margin-bottom:10px">هر امکان را می‌توانید روشن یا خاموش کنید. داده‌های قبلی حفظ می‌شوند؛ فقط منوی مربوطه پنهان می‌شود.</div>' +
-    '<div class="rowlist">';
+  var featBody = '<div class="tiny muted" style="margin-bottom:10px">هر امکان را می‌توانید روشن یا خاموش کنید. داده‌های قبلی حفظ می‌شوند؛ فقط منوی مربوطه پنهان می‌شود.</div><div class="rowlist">';
   for(var fi = 0; fi < FEATS.length; fi++){
     var ft = FEATS[fi], on = feat(ft.id);
-    h += '<div class="rowitem" style="cursor:default">' +
+    featBody += '<div class="rowitem" style="cursor:default">' +
       '<div class="grow"><div class="t1" style="font-size:14px">' + esc(ft.name) + '</div>' +
       '<div class="t2">' + esc(ft.desc) + '</div></div>' +
       '<div class="seg" style="flex-shrink:0">' +
@@ -17,12 +37,13 @@ function renderMore(){
       '<button type="button" class="' + (!on ? 'sel' : '') + '" onclick="setFeat(\'' + ft.id + '\',false)">خاموش</button>' +
       '</div></div>';
   }
-  h += '</div></div>';
+  featBody += '</div>';
+  h += accCard('feats', 'sliders', 'امکانات برنامه', 'روشن / خاموش کردن قابلیت‌ها', featBody);
 
   /* ---- راهنمای گرافیکی ---- */
-  h += '<div class="card"><h3>' + ic('info') + ' راهنمای برنامه</h3>' +
+  h += accCard('guide', 'info', 'راهنمای برنامه', 'آموزش گرافیکی قدم‌به‌قدم، با مثال',
     '<div class="tiny muted" style="margin-bottom:10px">همه امکانات، قدم‌به‌قدم و با مثال — «چطور آب‌بها را وصول کنم؟»، «واریز یک‌جای چندماهه»، همگام‌سازی و…</div>' +
-    '<button class="btn block ghost" onclick="window.open(\'guide.html\',\'_blank\')">' + ic('receipt') + ' باز کردن راهنمای گرافیکی</button></div>';
+    '<button class="btn block ghost" onclick="window.open(\'guide.html\',\'_blank\')">' + ic('receipt') + ' باز کردن راهنمای گرافیکی</button>');
 
   /* ---- گزارش سالانه ---- */
   var t = jToday();
@@ -31,8 +52,7 @@ function renderMore(){
   var minY = parseKey(monthList()[0]).y;
   for(var yy = t.jy + 1; yy >= minY; yy--) ys += '<option value="' + yy + '"' + (yy === _ui.reportYear ? ' selected' : '') + '>' + pd(yy) + '</option>';
 
-  h += '<div class="card"><h3>' + ic('chart') + ' گزارش سالانه</h3>' +
-    '<div class="field"><label>سال</label><select class="inp" onchange="_ui.reportYear=+this.value;renderMore()">' + ys + '</select></div>' +
+  var reportBody = '<div class="field"><label>سال</label><select class="inp" onchange="_ui.reportYear=+this.value;renderMore()">' + ys + '</select></div>' +
     '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>ماه</th><th class="lft">دریافتی</th><th class="lft">هزینه</th><th class="lft">خالص</th></tr></thead><tbody>';
   var ms = monthList(), totIn = 0, totOut = 0, anyM = false, maxVal = 1;
   var monthly = [];
@@ -44,30 +64,30 @@ function renderMore(){
     maxVal = Math.max(maxVal, inc, exp);
     monthly.push({ k:ms[i], inc:inc, exp:exp });
   }
-  if(!anyM) h += '<tr><td colspan="4" class="muted" style="text-align:center">در این سال داده‌ای نیست</td></tr>';
+  if(!anyM) reportBody += '<tr><td colspan="4" class="muted" style="text-align:center">در این سال داده‌ای نیست</td></tr>';
   for(var r = 0; r < monthly.length; r++){
     var mm = monthly[r];
     var net = mm.inc - mm.exp;
-    h += '<tr><td>' + monthLabel(mm.k) + '<div class="bar-wrap">' +
+    reportBody += '<tr><td>' + monthLabel(mm.k) + '<div class="bar-wrap">' +
       '<span class="bar-in" style="width:' + Math.round(mm.inc/maxVal*100) + '%"></span>' +
       '<span class="bar-out" style="width:' + Math.round(mm.exp/maxVal*100) + '%"></span></div></td>' +
       '<td class="lft num pos">' + (mm.inc ? money(mm.inc) : '—') + '</td>' +
       '<td class="lft num neg">' + (mm.exp ? money(mm.exp) : '—') + '</td>' +
       '<td class="lft num ' + (net >= 0 ? 'pos' : 'neg') + '">' + money(net) + '</td></tr>';
   }
-  h += '</tbody><tfoot><tr><td>جمع سال</td><td class="lft num pos">' + money(totIn) + '</td><td class="lft num neg">' + money(totOut) + '</td><td class="lft num">' + money(totIn - totOut) + '</td></tr></tfoot></table></div></div>';
+  reportBody += '</tbody><tfoot><tr><td>جمع سال</td><td class="lft num pos">' + money(totIn) + '</td><td class="lft num neg">' + money(totOut) + '</td><td class="lft num">' + money(totIn - totOut) + '</td></tr></tfoot></table></div>';
+  h += accCard('report', 'chart', 'گزارش سالانه', 'دریافتی، هزینه و خالص ماه‌های سال', reportBody);
 
   /* ---- صورتحساب واحد ---- */
   var uopts = '<option value="">— انتخاب واحد —</option>';
   var us = state.units.slice().sort(function(a, b){ return a.no - b.no; });
   for(var j = 0; j < us.length; j++) uopts += '<option value="' + us[j].id + '"' + (us[j].id === _ui.stmtUnit ? ' selected' : '') + '>' + esc(unitName(us[j])) + (us[j].active === false ? ' (غیرفعال)' : '') + '</option>';
-  h += '<div class="card"><h3>' + ic('receipt') + ' صورتحساب واحد</h3>' +
+  h += accCard('stmt', 'receipt', 'صورتحساب واحد', 'گردش حساب واحد و چاپ / PDF',
     '<div class="field"><select class="inp" onchange="_ui.stmtUnit=this.value;renderMore()">' + uopts + '</select></div>' +
-    (_ui.stmtUnit ? '<button class="btn block ghost" onclick="printUnit(' + esc(JSON.stringify(_ui.stmtUnit)) + ')">' + ic('printer') + ' چاپ / ذخیره PDF</button>' : '') +
-    '</div>';
+    (_ui.stmtUnit ? '<button class="btn block ghost" onclick="printUnit(' + esc(JSON.stringify(_ui.stmtUnit)) + ')">' + ic('printer') + ' چاپ / ذخیره PDF</button>' : ''));
 
   /* ---- خروجی اکسل ---- */
-  h += '<div class="card"><h3>' + ic('save') + ' خروجی اکسل (CSV)</h3>' +
+  h += accCard('csv', 'save', 'خروجی اکسل (CSV)', 'بدهی‌ها، دریافت‌ها، هزینه‌ها و گزارش‌ها',
     '<div style="display:flex;flex-direction:column;gap:8px">' +
     '<button class="btn gray" onclick="exportDebtsCSV()">' + ic('down') + ' بدهی واحدها</button>' +
     '<button class="btn gray" onclick="exportReceiptsCSV()">' + ic('down') + ' فهرست دریافت‌ها</button>' +
@@ -76,7 +96,7 @@ function renderMore(){
     '<button class="btn gray" onclick="exportYearlyCSV()">' + ic('down') + ' گزارش ماهانه سال</button>' +
     '<button class="btn gray" onclick="exportOwnersCSV()">' + ic('down') + ' سابقه مالکین و ساکنین</button>' +
     '</div>' +
-    '<div class="tiny muted" style="margin-top:8px">فایل‌ها با کدگذاری UTF-8 ذخیره می‌شوند و مستقیم در اکسل باز می‌شوند.</div></div>';
+    '<div class="tiny muted" style="margin-top:8px">فایل‌ها با کدگذاری UTF-8 ذخیره می‌شوند و مستقیم در اکسل باز می‌شوند.</div>');
 
   /* ---- پشتیبان‌گیری ---- */
   var lb = 'هرگز';
@@ -93,6 +113,7 @@ function renderMore(){
   function abBtn(v, txt){
     return '<button type="button" class="' + (abv === v ? 'sel' : '') + '" data-v="' + v + '" onclick="setAutoBackup(\'' + v + '\')">' + txt + '</button>';
   }
+  var abTxt = abv === 'off' ? 'خاموش' : abv === 'daily' ? 'روزانه' : abv === 'weekly' ? 'هفتگی' : 'ماهانه';
   var snaps = [];
   try{ snaps = JSON.parse(localStorage.getItem(SNAPS_KEY) || '[]'); }catch(e){}
   var snapHtml = '';
@@ -108,8 +129,7 @@ function renderMore(){
     }
     snapHtml += '</div><div class="tiny muted" style="margin-top:6px">اگر اشتباهاً داده‌ای خراب یا پاک شد، می‌توانید وضعیت یکی از روزهای قبل را برگردانید (۷ روز اخیر).</div>';
   }
-  h += '<div class="card"><h3>' + ic('save') + ' پشتیبان‌گیری</h3>' +
-    '<div class="small muted" style="margin-bottom:10px">آخرین پشتیبان این دستگاه: <b>' + lb + '</b>' +
+  var backupBody = '<div class="small muted" style="margin-bottom:10px">آخرین پشتیبان این دستگاه: <b>' + lb + '</b>' +
     (device.lastAutoBackupDay ? ' · آخرین خودکار: <b class="num">' + pd(device.lastAutoBackupDay) + '</b>' : '') +
     ' · آخرین پشتیبان واحدها: <b>' + ulb + '</b></div>' +
     '<div class="small" style="margin-bottom:6px"><b>پشتیبان‌گیری خودکار</b> — فایل تاریخ‌دار در پوشه <b>Downloads</b> دستگاه (حافظه دائمی):</div>' +
@@ -124,7 +144,8 @@ function renderMore(){
     (canManage() ? '<button class="btn gray" onclick="restoreBackup()">' + ic('up') + ' بازیابی کامل از فایل (جایگزینی)</button>' : '') +
     '</div>' +
     '<div class="tiny muted" style="margin-top:8px">در اندروید بار اول Chrome اجازه دانلود می‌خواهد — «Allow» بزنید. فایل‌های <b class="num">backup-sandoogh-*</b> را چند ماه در همان پوشه نگه دارید؛ حتی اگر اپ پاک و دوباره نصب شود، با «بازیابی کامل از فایل» همه‌چیز برمی‌گردد.</div>' +
-    snapHtml + '</div>';
+    snapHtml;
+  h += accCard('backup', 'save', 'پشتیبان‌گیری', 'آخرین پشتیبان: ' + lb + ' · خودکار: ' + abTxt, backupBody);
 
   /* ---- همگام‌سازی دو نفره ---- */
   h += buildSyncCard();
@@ -134,12 +155,12 @@ function renderMore(){
 
   /* ---- ناحیه خطر ---- */
   if(canManage()){
-    h += '<div class="card"><h3>' + ic('alert') + ' ناحیه خطر</h3>' +
+    h += accCard('danger', 'alert', 'ناحیه خطر', 'پاک‌سازی داده مالی یا همه داده‌ها',
       '<div style="display:flex;flex-direction:column;gap:8px">' +
-      '<button class="btn block" style="background:var(--warn-soft,#fef3c7);color:#92400e" onclick="resetFinance()">' + ic('swap') + ' پاک‌سازی داده مالی (واحدها حفظ شوند)</button>' +
+      '<button class="btn block" style="background:var(--warn-soft,#fef3c7);color:var(--warn)" onclick="resetFinance()">' + ic('swap') + ' پاک‌سازی داده مالی (واحدها حفظ شوند)</button>' +
       '<button class="btn red block" onclick="resetAll()">' + ic('trash') + ' پاک کردن همه داده‌ها (این گوشی)</button>' +
       '</div>' +
-      '<div class="tiny muted" style="margin-top:8px">«پاک‌سازی داده مالی» برای وقتی است که دریافت/هزینه اشتباه وارد شده — واحدها و مشخصات نمی‌روند.</div></div>';
+      '<div class="tiny muted" style="margin-top:8px">«پاک‌سازی داده مالی» برای وقتی است که دریافت/هزینه اشتباه وارد شده — واحدها و مشخصات نمی‌روند.</div>', 'danger');
   }
 
   h += '<div class="card tiny muted" style="text-align:center">صندوق ساختمان · نسخه ۲٫۰<br>مدیریت مالی بلوک — با همگام‌سازی دو نفره و حساب‌های بانکی</div>';
@@ -521,13 +542,12 @@ function buildSettingsCard(){
   for(var mm = 1; mm <= 12; mm++) mopts += '<option value="' + mm + '"' + (mm === sm.m ? ' selected' : '') + '>' + JMONTHS[mm-1] + '</option>';
   var ro = !canManage();
 
-  var h = '<div class="card"><h3>' + ic('building') + ' تنظیمات ساختمان</h3>' +
+  var h = accCard('set-main', 'building', 'تنظیمات ساختمان', 'نام ساختمان و ماه شروع محاسبات',
     '<div class="field"><label>نام ساختمان</label><input class="inp" id="sName" value="' + esc(s.buildingName) + '"' + (ro ? ' disabled' : '') + '></div>' +
     '<div class="field"><label>ماه شروع محاسبات</label>' +
     '<div class="frow"><select class="inp" id="sStartM"' + (ro ? ' disabled' : '') + '>' + mopts + '</select><select class="inp" id="sStartY"' + (ro ? ' disabled' : '') + '>' + yopts + '</select></div></div>' +
     (ro ? '<div class="tiny muted">ویرایش تنظیمات فقط توسط مدیر</div>' :
-    '<button class="btn block" onclick="saveSettings()">' + ic('check') + ' ذخیره تنظیمات</button>') +
-    '</div>';
+    '<button class="btn block" onclick="saveSettings()">' + ic('check') + ' ذخیره تنظیمات</button>'));
 
   /* شارژ مستقل هر سال + شارژ جدا برای واحدهای خالی */
   if(canManage()){
@@ -547,7 +567,7 @@ function buildSettingsCard(){
     var yHint = 'واحدهای پر: <b class="num">' + money(cfgY.base) + '</b> تومان · واحدهای خالی: <b class="num">' + money(cfgY.empty) + '</b> تومان';
     var monthsY = monthList().filter(function(k){ return yearOfKey(k) === selY; });
     yHint += (monthsY.length ? ' · ' + pd(monthsY.length) + ' ماه ساخته‌شده در این سال' : ' · هنوز ماهی در این سال ساخته نشده');
-    h += '<div class="card"><h3>' + ic('calendar') + ' شارژ هر سال (مستقل)</h3>' +
+    h += accCard('set-ycharge', 'calendar', 'شارژ هر سال (مستقل)', 'واحد پر ' + money(cfgY.base) + ' · خالی ' + money(cfgY.empty),
       '<div class="field"><label>سال</label><select class="inp" id="ycYear" onchange="switchChargeYear(this.value)">' + yopts2 + '</select></div>' +
       '<div class="frow">' +
       '<div class="field"><label>شارژ ماهانه واحدهای پر (تومان)</label><input class="inp num amt-in" id="ycBase" inputmode="decimal" data-words="1" value="' + (cfgY.base ? group3(String(cfgY.base)) : '') + '" placeholder="مثلاً ۴۵۰٬۰۰۰"><div class="inwords" id="ycBaseWords"></div></div>' +
@@ -558,10 +578,11 @@ function buildSettingsCard(){
       '<button class="btn" style="flex:1" onclick="saveYearCharge()">' + ic('save') + ' ذخیره شارژ سال</button>' +
       '<button class="btn ghost" style="flex:1" onclick="applyYearCharge()">' + ic('check') + ' اعمال روی ماه‌های این سال</button>' +
       '</div>' +
-      '<div class="tiny muted" style="margin-top:8px">هر سال شارژ خودش را دارد (قبلی، فعلی و سال‌های بعد جدا). «اعمال روی ماه‌های این سال» شارژ ماه‌های ساخته‌شده آن سال را با شارژ جدید به‌روز می‌کند؛ واحدهای دارای شارژ اختصاصی و ویرایش‌های دستی دست‌نخورده می‌مانند.</div></div>';
+      '<div class="tiny muted" style="margin-top:8px">هر سال شارژ خودش را دارد (قبلی، فعلی و سال‌های بعد جدا). «اعمال روی ماه‌های این سال» شارژ ماه‌های ساخته‌شده آن سال را با شارژ جدید به‌روز می‌کند؛ واحدهای دارای شارژ اختصاصی و ویرایش‌های دستی دست‌نخورده می‌مانند.</div>');
   } else {
     var cfgRo = chargeCfgForYear(t.jy);
-    h += '<div class="card small muted"><b>شارژ سال ' + pd(t.jy) + ':</b> واحدهای پر ' + money(cfgRo.base) + ' تومان · واحدهای خالی ' + money(cfgRo.empty) + ' تومان — تغییر فقط توسط مدیر</div>';
+    h += accCard('set-ycharge', 'calendar', 'شارژ سال ' + pd(t.jy), 'واحد پر ' + money(cfgRo.base) + ' · خالی ' + money(cfgRo.empty),
+      '<div class="small muted">واحدهای پر ' + money(cfgRo.base) + ' تومان · واحدهای خالی ' + money(cfgRo.empty) + ' تومان — تغییر فقط توسط مدیر</div>');
   }
 
   /* شارژ ماهانه همه واحدها در یک جدول */
@@ -575,11 +596,11 @@ function buildSettingsCard(){
         '<td class="lft"><input class="inp sm num amt-in" style="width:130px;text-align:left" id="chg' + u.id + '" inputmode="decimal" value="' + (u.chargeOverride != null ? group3(String(u.chargeOverride)) : '') + '" placeholder="پیش‌فرض"></td>' +
         '<td class="tiny muted num" style="white-space:nowrap">' + (u.chargeOverride != null ? 'اختصاصی' : (u.tenancy === 'empty' ? 'خالی: ' : '') + money(u.tenancy === 'empty' ? chargeCfgForYear(t.jy).empty : chargeCfgForYear(t.jy).base)) + '</td></tr>';
     }
-    h += '<div class="card"><h3>' + ic('coin') + ' شارژ ماهانه واحدها</h3>' +
+    h += accCard('set-ucharge', 'coin', 'شارژ ماهانه واحدها', 'شارژ اختصاصی هر واحد جدا از پیش‌فرض',
       '<div class="tiny muted" style="margin-bottom:8px">مبلغ هر واحد را جدا از پیش‌فرض تعیین کنید تا هنگام «ثبت دریافت» سریع باشد. «پیش‌فرض» یعنی همان شارژ پایه ساختمان.</div>' +
       '<div style="overflow-x:auto;max-height:340px"><table class="tbl"><thead><tr><th>#</th><th>واحد</th><th class="lft">شارژ (تومان)</th><th>وضعیت</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
       '<label class="checkitem" style="margin-top:8px"><input type="checkbox" id="chgApplyCur" checked><span>روی شارژ ماه جاری هم اعمال شود</span></label>' +
-      '<button class="btn block" style="margin-top:8px" onclick="saveAllCharges()">' + ic('check') + ' ذخیره شارژها</button></div>';
+      '<button class="btn block" style="margin-top:8px" onclick="saveAllCharges()">' + ic('check') + ' ذخیره شارژها</button>');
   }
 
   /* دلایل سفارشی دریافت */
@@ -592,21 +613,21 @@ function buildSettingsCard(){
         (canManage() ? '<button class="iconbtn sm soft" onclick="deleteReason(' + esc(JSON.stringify(rlist[rr].id)) + ')" title="حذف دلیل">' + ic('trash') + '</button>' : '') +
         '</div>';
     }
-    h += '<div class="card"><h3>' + ic('tag') + ' دلایل سفارشی دریافت</h3>' +
+    h += accCard('set-reasons', 'tag', 'دلایل سفارشی دریافت', 'عنوان‌های دریافت با دلیل دلخواه',
       '<div class="tiny muted" style="margin-bottom:9px">عنوان‌هایی مثل «ودیعه پارکینگ» یا «جریمه دیرکرد»؛ هنگام ثبت دریافت با گزینه «دلیل دیگر» قابل انتخاب‌اند.</div>' +
       (rrows ? '<div class="rowlist" style="margin-bottom:10px">' + rrows + '</div>' : '<div class="tiny muted" style="margin-bottom:10px">هنوز دلیلی اضافه نشده است.</div>') +
       '<div class="frow" style="align-items:flex-end">' +
       '<div class="field" style="margin:0;flex:1"><input class="inp" id="newReasonTitle" placeholder="عنوان دلیل جدید"></div>' +
-      '<button class="btn sm" style="margin-bottom:1px" onclick="addReasonFromSettings()">' + ic('plus') + ' افزودن</button></div></div>';
+      '<button class="btn sm" style="margin-bottom:1px" onclick="addReasonFromSettings()">' + ic('plus') + ' افزودن</button></div>');
   }
 
   /* پوسته (روی هر گوشی) */
-  h += '<div class="card"><h3>' + ic('sliders') + ' نمایش این گوشی</h3>' +
-    '<div class="field"><label>پوسته برنامه</label><div class="seg">' +
+  h += accCard('set-theme', 'sliders', 'نمایش این گوشی', 'پوسته روشن / تیره / خودکار',
+    '<div class="field" style="margin-bottom:0"><label>پوسته برنامه</label><div class="seg">' +
     '<button class="' + (device.theme === 'light' ? 'sel' : '') + '" onclick="setTheme(\'light\')">روشن</button>' +
     '<button class="' + (device.theme === 'dark' ? 'sel' : '') + '" onclick="setTheme(\'dark\')">تیره</button>' +
     '<button class="' + (device.theme === 'auto' ? 'sel' : '') + '" onclick="setTheme(\'auto\')">خودکار</button>' +
-    '</div></div></div>';
+    '</div></div>');
   return h;
 }
 function saveSettings(){

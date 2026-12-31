@@ -513,10 +513,11 @@ function shareDetailModal(shareId){
     (manualEditable ? '<div class="tiny muted" style="margin-bottom:8px">سهم‌ها دستی است؛ مقادیر را ویرایش و ذخیره کنید.</div>' : '') +
     '<div style="overflow-x:auto;max-height:50vh"><table class="tbl"><thead><tr><th>#</th><th>واحد</th><th class="lft">سهم</th><th class="lft">وصولی</th><th>وضعیت</th></tr></thead><tbody>' +
     rows + '</tbody><tfoot><tr><td colspan="2">جمع</td><td class="lft num">' + money(tot) + '</td><td class="lft num pos">' + money(rec) + '</td><td></td></tr></tfoot></table></div>' +
-    '<div class="frow" style="margin-top:12px">' +
+    '<div class="frow" style="margin-top:12px;flex-wrap:wrap">' +
     (manualEditable ? '<button class="btn" onclick="saveManualShares(' + esc(JSON.stringify(sh.id)) + ')">' + ic('check') + ' ذخیره سهم‌ها</button>' : '') +
     '<button class="btn ghost" onclick="shareModal(' + esc(JSON.stringify(sh.id)) + ')">' + ic('edit') + ' ویرایش سهم</button>' +
-    '<button class="btn" onclick="closeModal();receiptModal(null,null,null)">دریافت جدید</button>' +
+    '<button class="btn ghost" onclick="closeModal();receiptModal(null,null,null)">دریافت جدید</button>' +
+    '<button class="btn' + (manualEditable ? ' gray' : '') + '" onclick="closeModal();renderAll()">' + ic('check') + ' تأیید و بستن</button>' +
     '</div>';
   openModal(h);
 }
@@ -535,7 +536,7 @@ function saveManualShares(shareId){
     var ex = expenseById(sh.expenseId);
     if(ex){ ex.amount = tot; ex.ts = Date.now(); }
   }
-  save(); toast('سهم‌های دستی ذخیره شد ✓'); shareDetailModal(shareId);
+  save(); closeModal(); toast('سهم‌های دستی ذخیره شد ✓'); renderAll();
 }
 
 /* ================= فرم واحد (پروفایل) ================= */
