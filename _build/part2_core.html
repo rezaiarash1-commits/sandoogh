@@ -71,6 +71,41 @@ function ic(name, size){
   var s = size ? ' width="'+size+'" height="'+size+'"' : '';
   return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"'+s+'>'+(ICONS[name]||'')+'</svg>';
 }
+/* لوگوی «صندوق ساختمان»: ساختمان داخل سکه طلایی روی پس‌زمینه سبز مریم‌گلی */
+function brandLogoSvg(){
+  return '<svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="صندوق ساختمان">' +
+    '<defs>' +
+    '<linearGradient id="lgBg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8a9d7c"/><stop offset=".55" stop-color="#6d8060"/><stop offset="1" stop-color="#516347"/></linearGradient>' +
+    '<linearGradient id="lgGold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e3c88d"/><stop offset="1" stop-color="#c5a260"/></linearGradient>' +
+    '</defs>' +
+    '<rect x="0" y="0" width="48" height="48" rx="13" fill="url(#lgBg)"/>' +
+    '<ellipse cx="24" cy="25.2" rx="15.5" ry="15.5" fill="rgba(40,52,34,.22)"/>' +
+    '<circle cx="24" cy="23.7" r="15.1" fill="#b18c4d"/>' +
+    '<circle cx="24" cy="23.5" r="14.4" fill="url(#lgGold)"/>' +
+    '<circle cx="24" cy="23.5" r="12.9" fill="#b18c4d"/>' +
+    '<circle cx="24" cy="23.5" r="12.3" fill="#f8f2e6"/>' +
+    '<rect x="19.05" y="15" width="6.95" height="17.6" rx="1.15" fill="#5b7050"/>' +
+    '<rect x="26" y="21.8" width="3.1" height="10.8" rx="0.8" fill="#7d9270"/>' +
+    '<rect x="20.15" y="16.4" width="1.7" height="2" rx="0.4" fill="#f8f2e6"/>' +
+    '<rect x="23.35" y="16.4" width="1.7" height="2" rx="0.4" fill="#f8f2e6"/>' +
+    '<rect x="20.15" y="19.15" width="1.7" height="2" rx="0.4" fill="#f8f2e6"/>' +
+    '<rect x="23.35" y="19.15" width="1.7" height="2" rx="0.4" fill="#f8f2e6"/>' +
+    '<rect x="20.15" y="21.9" width="1.7" height="2" rx="0.4" fill="#f8f2e6"/>' +
+    '<rect x="23.35" y="21.9" width="1.7" height="2" rx="0.4" fill="#f8f2e6"/>' +
+    '<rect x="20.15" y="24.65" width="1.7" height="2" rx="0.4" fill="#f8f2e6"/>' +
+    '<rect x="23.35" y="24.65" width="1.7" height="2" rx="0.4" fill="#f8f2e6"/>' +
+    '<path d="M21.75 32.6V29.9a0.85 0.85 0 0 1 0.85-0.85h0a0.85 0.85 0 0 1 0.85 0.85v2.7Z" fill="#c9a86a"/>' +
+    '<rect x="26.55" y="23.2" width="0.85" height="1.25" rx="0.25" fill="#f8f2e6"/>' +
+    '<rect x="27.85" y="23.2" width="0.85" height="1.25" rx="0.25" fill="#f8f2e6"/>' +
+    '<rect x="26.55" y="25.3" width="0.85" height="1.25" rx="0.25" fill="#f8f2e6"/>' +
+    '<rect x="27.85" y="25.3" width="0.85" height="1.25" rx="0.25" fill="#f8f2e6"/>' +
+    '<rect x="26.55" y="27.4" width="0.85" height="1.25" rx="0.25" fill="#f8f2e6"/>' +
+    '<rect x="27.85" y="27.4" width="0.85" height="1.25" rx="0.25" fill="#f8f2e6"/>' +
+    '<rect x="18.3" y="32.6" width="11.7" height="1.35" rx="0.67" fill="#4c6143"/>' +
+    '<path d="M31.9 14.1l.55 1.55 1.55.55-1.55.55-.55 1.55-.55-1.55-1.55-.55 1.55-.55Z" fill="#d8b97c"/>' +
+    '<path d="M17.1 15.6l.4 1.15 1.15.4-1.15.4-.4 1.15-.4-1.15-1.15-.4 1.15-.4Z" fill="#d8b97c"/>' +
+    '</svg>';
+}
 
 /* ================= توابع کمکی ================= */
 /* تأیید درون‌برنامه‌ای — confirm() مرورگر در نسخه نصب‌شده (TWA) نمایش داده نمی‌شود */
@@ -228,7 +263,9 @@ function jWeekday(date){ return WEEKDAYS[date.getDay()]; }
 function mKey(jy, jm){ return jy + '-' + (jm < 10 ? '0' : '') + jm; }
 function keyOf(j){ return mKey(j.jy, j.jm); }
 function parseKey(k){ return { y:+k.slice(0,4), m:+k.slice(5,7) }; }
-function monthLabel(k){ var p = parseKey(k); return JMONTHS[p.m-1] + ' ' + pd(p.y); }
+/* برچسب ماه با شماره ماه: «۳. خرداد» */
+function jmLabel(m){ return pd(m) + '. ' + (JMONTHS[m - 1] || ''); }
+function monthLabel(k){ var p = parseKey(k); return jmLabel(p.m) + ' ' + pd(p.y); }
 function jToday(){ return toJ(new Date()); }
 function fmtJDate(y, m, d){ return pd(d) + ' ' + JMONTHS[m-1] + ' ' + pd(y); }
 function todayStr(){ var t = jToday(); return fmtJDate(t.jy, t.jm, t.jd); }

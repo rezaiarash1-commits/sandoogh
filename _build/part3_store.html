@@ -58,7 +58,7 @@ function loadState(){
     console.error(e);
     state = defaultState();
   }
-  migrateState();
+  if(migrateState()) saveLocalOnly();
 }
 /* ارتقا و تعمیر داده‌ها */
 function migrateState(){
@@ -133,7 +133,43 @@ function migrateState(){
     uu.ts = Date.now();
     changed = true;
   }
+  /* یک‌بار تعمیر ماه‌هایی که قبل از تعیین شارژ سالانه ساخته شده‌اند (شارژ ۰ قفل‌شده) */
+  if(!state.meta.chargeRepair1){
+    state.meta.chargeRepair1 = true;
+    repairStaleZeroMonths();
+    changed = true;
+  }
   if(changed) state.version = 2;
+  return changed;
+}
+/* ماه‌هایی که با شارژ ۰ ساخته شده‌اند ولی شارژ سال بعداً تعیین شده:
+   اگر هیچ مبلغ مثبتی در آن ماه ثبت نشده باشد، شارژ استاندارد سال رویشان اعمال می‌شود */
+function repairStaleZeroMonths(){
+  if(!state || !state.months || !state.settings) return false;
+  var ms = monthList(), ch = false, us = state.units || [];
+  for(var i = 0; i < ms.length; i++){
+    var k = ms[i], m = state.months[k];
+    if(!m) continue;
+    var cfg = chargeCfgForYear(yearOfKey(k));
+    if(!(cfg.base > 0)) continue;
+    if((+m.default || 0) !== 0) continue;
+    var anyPos = false;
+    for(var j = 0; j < us.length; j++) if((+((m.dues || {})[us[j].id]) || 0) > 0){ anyPos = true; break; }
+    if(anyPos) continue;
+    if(!m.dues) m.dues = {};
+    m.default = cfg.base;
+    m.emptyDefault = cfg.empty;
+    m.ts = Date.now();
+    for(var u = 0; u < us.length; u++){
+      var un = us[u];
+      if(un.active === false) continue;
+      if(un.joinedMonth && un.joinedMonth > k) continue;
+      if(un.chargeOverride != null) continue;
+      if((+m.dues[un.id] || 0) === 0) m.dues[un.id] = (un.tenancy === 'empty' ? cfg.empty : cfg.base);
+    }
+    ch = true;
+  }
+  return ch;
 }
 var _saveT = null;
 function save(){
@@ -429,21 +465,10 @@ function shareReceived(shareId, unitId){
   return s;
 }
 function unitBalance(u){
-  /* بدهی = اولیه + شارژ ماه‌ها + سهم‌ها − همه دریافت‌ها */
-  var bal = (+u.openingDebt || 0);
-  var ms = monthList(), i;
-  for(i = 0; i < ms.length; i++) bal += unitDue(ms[i], u) - paidInMonth(u.id, ms[i]);
-  var cur = keyOf(jToday());
-  var shs = state.shares || [];
-  for(i = 0; i < shs.length; i++){
-    if(shs[i].period > cur) continue;
-    bal += shareFor(shs[i], u) - shareReceived(shs[i].id, u.id);
-  }
-  for(i = 0; i < state.payments.length; i++){
-    var p = state.payments[i];
-    if(p.unitId === u.id && (p.purpose === 'onAccount' || p.purpose === 'reason' || p.purpose === 'entry')) bal -= p.amount;
-  }
-  return bal;
+  /* تراز واحد دقیقاً از همان دفتر صورتحساب (unitLedgerData) خوانده می‌شود
+     تا تراز نمایش‌داده‌شده و ردیف‌های دفتر همیشه یکی باشند:
+     بدهی = بدهی اولیه + شارژ همه ماه‌ها + سهم آب‌بها/مطالبات − همه دریافت‌ها */
+  return unitLedgerData(u).balance;
 }
 function totalPayments(){ var s = 0, ps = state.payments; for(var i = 0; i < ps.length; i++) s += ps[i].amount; return s; }
 function totalExpenses(){ var s = 0, es = state.expenses; for(var i = 0; i < es.length; i++) s += es[i].amount; return s; }

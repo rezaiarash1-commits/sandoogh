@@ -6,7 +6,7 @@ function renderUnits(){
   var us = state.units.filter(function(u){
     if(u.active === false) return false;
     if(!query) return true;
-    return (String(u.no).indexOf(query) >= 0) || (toEnDigits(u.label || '').indexOf(query) >= 0) || (toEnDigits(u.phone || '').indexOf(query) >= 0) || (toEnDigits(u.cards || '').indexOf(query) >= 0) || (toEnDigits(u.carPlate || '').indexOf(query) >= 0) || (toEnDigits(u.carType || '').indexOf(query) >= 0) || (u.carColor || '').indexOf(query) >= 0 || (u.note || '').indexOf((_ui.unitSearch || '').trim()) >= 0;
+    return (String(u.no).indexOf(query) >= 0) || (toEnDigits(u.label || '').indexOf(query) >= 0) || (toEnDigits(u.tenantName || '').indexOf(query) >= 0) || (toEnDigits(u.ownerName || '').indexOf(query) >= 0) || (toEnDigits(u.phone || '').indexOf(query) >= 0) || (toEnDigits(u.cards || '').indexOf(query) >= 0) || (toEnDigits(u.carPlate || '').indexOf(query) >= 0) || (toEnDigits(u.carType || '').indexOf(query) >= 0) || (u.carColor || '').indexOf(query) >= 0 || (u.note || '').indexOf((_ui.unitSearch || '').trim()) >= 0;
   }).sort(function(a, b){ return a.no - b.no; });
 
   var h = '<div class="searchbox">' + ic('search') +
@@ -30,17 +30,19 @@ function renderUnits(){
       else if(bal < -100){ btxt = 'بستانکار'; bcls = 'b-info'; }
       else { btxt = 'تسویه'; bcls = 'b-ok'; }
       var sub;
+      var resName = (u.tenancy === 'empty') ? (u.ownerName || '') : (u.label || u.tenantName || '');
+      var lbl = resName || ('واحد ' + pd(u.no));
       if(u.tenancy === 'empty'){
-        sub = 'خالی' + (u.ownerName ? ' · مالک: ' + esc(u.ownerName) : ' · مالک نامشخص');
+        sub = 'واحد ' + pd(u.no) + ' · خالی' + (u.ownerName ? ' · مالک: ' + esc(u.ownerName) : ' · مالک نامشخص');
         var mNow = state.months[curMonth()];
         if(mNow && mNow.dues[u.id] != null) sub += ' · شارژ ماه: ' + money(mNow.dues[u.id]);
       } else {
-        sub = (u.tenancy === 'tenant' ? 'مستأجر' : 'مالک ساکن') + ' · ' + pd(u.persons || 1) + ' نفر';
+        sub = (resName ? 'واحد ' + pd(u.no) + ' · ' : '') + (u.tenancy === 'tenant' ? 'مستأجر' : 'مالک ساکن') + ' · ' + pd(u.persons || 1) + ' نفر';
+        if(u.tenancy === 'tenant' && u.ownerName) sub += ' · مالک: ' + esc(u.ownerName);
         if(feat('cars') && u.carPlate) sub += ' · ' + esc(pd(toEnDigits(u.carPlate)));
         if(feat('parking') && u.parking) sub += ' · پارکینگ ' + esc(u.parking);
         if(feat('storage') && u.storage) sub += ' · انباری ' + esc(u.storage);
       }
-      var lbl = u.label || ('واحد ' + pd(u.no));
       h += '<div class="rowitem" onclick="openUnit(' + esc(JSON.stringify(u.id)) + ')">' +
         '<span class="avat' + (bal > 100 ? ' danger' : '') + '">' + pd(u.no) + '</span>' +
         '<div class="grow"><div class="t1">' + esc(lbl) + (u.tenancy === 'empty' ? ' <span class="badge b-mut">خالی</span>' : '') + '</div>' +
@@ -143,14 +145,22 @@ function closeUnit(){
 function renderUnitSheet(){
   var u = unitById(openUnitId);
   if(!u){ closeUnit(); return; }
-  var bal = unitBalance(u);
+  var ld = unitLedgerData(u);
+  var bal = ld.balance;
   var h = '<div class="grip"></div><div class="sheet-head"><h3>' + esc(unitName(u)) +
     (u.active === false ? ' <span class="badge b-mut">غیرفعال</span>' : '') + '</h3>' +
     '<button class="iconbtn" style="background:var(--card2);color:var(--muted)" onclick="closeUnit()">' + ic('x') + '</button></div>';
 
   h += '<div class="stat" style="margin-bottom:12px"><div class="lbl">تراز واحد</div>' +
     '<div class="val num ' + (bal > 100 ? 'neg' : (bal < -100 ? 'neu' : 'pos')) + '">' + money(bal) + ' <span class="unit">تومان</span></div>' +
-    '<div class="small muted">' + (bal > 100 ? 'بدهی به صندوق' : (bal < -100 ? 'بستانکاری از صندوق' : 'تسویه‌شده')) + '</div></div>';
+    '<div class="small muted">' + (bal > 100 ? 'طلب ساختمان از این واحد (بدهی واحد به صندوق)' : (bal < -100 ? 'بستانکاری واحد از صندوق' : 'تسویه‌شده')) + '</div>' +
+    '<div class="led-sum">' +
+    '<div class="ls-row"><span>جمع بدهی شارژ ماه‌ها</span><b class="num">' + money(ld.chargeDue) + '</b></div>' +
+    '<div class="ls-row"><span>جمع سهم آب‌بها و مطالبات</span><b class="num">' + money(ld.shareDue) + '</b></div>' +
+    (ld.openingDebt ? '<div class="ls-row"><span>بدهی اولیه</span><b class="num">' + money(ld.openingDebt) + '</b></div>' : '') +
+    '<div class="ls-row"><span>جمع پرداخت‌های ثبت‌شده</span><b class="num pos">− ' + money(ld.paid) + '</b></div>' +
+    '<div class="ls-row ls-tot"><span>مانده نهایی</span><b class="num">' + money(bal) + ' تومان</b></div>' +
+    '</div></div>';
 
   /* پروفایل — کارت بازطراحی‌شده */
   var curRes = (u.tenancy === 'tenant') ? (u.tenantName || u.label || '—') : (u.tenancy === 'empty' ? '—' : (u.label || '—'));
@@ -209,7 +219,7 @@ function renderUnitSheet(){
   /* دفتر تراز با دلیل */
   h += '<div class="card"><h3>' + ic('receipt') + ' صورتحساب (تراز با دلیل)</h3><div style="overflow-x:auto"><table class="tbl">' +
     '<thead><tr><th>شرح</th><th class="lft">بدهکار</th><th class="lft">بستانکار</th><th class="lft">مانده</th></tr></thead><tbody>';
-  var led = unitLedger(u);
+  var led = ld.rows;
   for(var i = 0; i < led.length; i++){
     var r = led[i];
     h += '<tr><td><div class="led-desc">' + r.desc + '</div><div class="led-reason">' + r.reason + '</div></td>' +
@@ -220,7 +230,7 @@ function renderUnitSheet(){
   if(!led.length) h += '<tr><td colspan="4" style="text-align:center" class="muted">موردی ثبت نشده</td></tr>';
   h += '</tbody><tfoot><tr><td>تراز نهایی</td><td colspan="2"></td><td class="lft num">' + money(bal) + '</td></tr></tfoot></table></div></div>';
 
-  h += '<div class="card small muted" style="margin-bottom:14px">«بدهکار» یعنی بدهی واحد به صندوق (شارژ، آب‌بها و…) و «بستانکار» یعنی دریافت‌ها و پیش‌پرداخت‌ها. مانده آخرین ردیف = تراز واحد است.</div>';
+  h += '<div class="card small muted" style="margin-bottom:14px">«بدهکار» یعنی بدهی واحد به صندوق (شارژ هر ماه، سهم آب‌بها و مطالبات) و «بستانکار» یعنی دریافت‌ها و پیش‌پرداخت‌ها. مانده آخرین ردیف = تراز واحد؛ اگر تراز مثبت باشد، ساختمان از این واحد طلب دارد.</div>';
 
   /* دریافت‌های اخیر */
   var pays = state.payments.filter(function(p){ return p.unitId === u.id; }).sort(function(a, b){ return (b.ts||0) - (a.ts||0); });
@@ -260,19 +270,22 @@ function receiptPurposeText(pay){
   return 'بابت شارژ ' + monthLabel(pay.month || pay.forMonth);
 }
 
-/* --- دفتر تراز واحد: هر ردیف با دلیل --- */
-function unitLedger(u){
+/* --- دفتر تراز واحد: هر ردیف با دلیل + جمع‌های تفکیک‌شده --- */
+function unitLedgerData(u){
   var cur = keyOf(jToday());
   var items = [];
-  if(+u.openingDebt) items.push({ ord:0, ym:0, d:0, seq:0, desc:'بدهی اولیه', reason:'قبل از شروع استفاده از برنامه', debit:+u.openingDebt });
+  var opening = +u.openingDebt || 0, chargeDue = 0, shareDue = 0, paid = 0;
+  if(opening) items.push({ ord:0, ym:0, d:0, seq:0, desc:'بدهی اولیه', reason:'قبل از شروع استفاده از برنامه', debit:opening });
   var ms = monthList();
   for(var i = 0; i < ms.length; i++){
     var k = ms[i];
     if(u.joinedMonth && k < u.joinedMonth) continue;
     var due = unitDue(k, u);
     if(due > 0){
+      chargeDue += due;
       var kk = parseKey(k);
-      items.push({ ord:1, ym:ymNum(k), d:1, seq:i, desc:'شارژ ماهانه', reason:monthLabel(k) + (u.chargeOverride != null ? ' (شارژ اختصاصی)' : '') + ownTag(u, kk.y, kk.m), debit:due });
+      items.push({ ord:1, ym:ymNum(k), d:1, seq:i, desc:'شارژ ' + monthLabel(k),
+        reason:'بدهی شارژ ماهانه' + (u.chargeOverride != null ? ' (شارژ اختصاصی)' : '') + ownTag(u, kk.y, kk.m), debit:due });
     }
   }
   var shares = state.shares || [];
@@ -281,15 +294,18 @@ function unitLedger(u){
     if(sh.period > cur) continue;
     var amt = shareFor(sh, u);
     if(amt > 0){
+      shareDue += amt;
       var sk = parseKey(sh.period);
-      items.push({ ord:1, ym:ymNum(sh.period), d:1, seq:100 + s, desc:esc(sh.title), reason:'دوره ' + monthLabel(sh.period) + ownTag(u, sk.y, sk.m), debit:amt });
+      items.push({ ord:1, ym:ymNum(sh.period), d:1, seq:100 + s, desc:esc(sh.title) + ' — ' + monthLabel(sh.period),
+        reason:'سهم دوره ' + monthLabel(sh.period) + ownTag(u, sk.y, sk.m), debit:amt });
     }
   }
   var pm = state.payments.filter(function(p){ return p.unitId === u.id; });
   for(var p = 0; p < pm.length; p++){
     var pay = pm[p];
+    paid += +pay.amount || 0;
     items.push({ ord:2, ym:(pay.y * 12 + pay.m), d:pay.d, seq:200 + p, desc:'دریافت: ' + money(pay.amount) + ' تومان',
-      reason:receiptPurposeText(pay) + ' · واریز ' + fmtJDate(pay.y, pay.m, pay.d) + ' به ' + accountName(pay.accountId) + (pay.note ? ' · ' + esc(pay.note) : '') + resTag(u, pay.y, pay.m, pay.d), credit:pay.amount });
+      reason:receiptPurposeText(pay) + ' · واریز ' + fmtJDate(pay.y, pay.m, pay.d) + ' به ' + esc(accountName(pay.accountId)) + (pay.note ? ' · ' + esc(pay.note) : '') + resTag(u, pay.y, pay.m, pay.d), credit:pay.amount });
   }
   items.sort(function(a, b){ return (a.ym - b.ym) || (a.ord - b.ord) || (a.d - b.d) || (a.seq - b.seq); });
   var run = 0, out = [];
@@ -298,8 +314,9 @@ function unitLedger(u){
     items[r].run = run;
     out.push(items[r]);
   }
-  return out;
+  return { rows: out, balance: run, openingDebt: opening, chargeDue: chargeDue, shareDue: shareDue, totalDebit: opening + chargeDue + shareDue, paid: paid };
 }
+function unitLedger(u){ return unitLedgerData(u).rows; }
 function ymNum(k){ return parseKey(k).y * 12 + parseKey(k).m; }
 
 /* --- فرم دریافت (جایگزین پرداخت) --- */
@@ -326,7 +343,7 @@ function calYearOptions(centerY){
 }
 function calMonthOptions(sel){
   var o = '';
-  for(var m = 1; m <= 12; m++) o += '<option value="' + m + '"' + (m === sel ? ' selected' : '') + '>' + JMONTHS[m - 1] + '</option>';
+  for(var m = 1; m <= 12; m++) o += '<option value="' + m + '"' + (m === sel ? ' selected' : '') + '>' + jmLabel(m) + '</option>';
   return o;
 }
 function openCalendar(idp){
@@ -442,7 +459,7 @@ function renderMonthPicker(){
     var cls = 'mp-item';
     if(sel.y === _mpY && sel.m === m) cls += ' sel';
     if(t.jy === _mpY && t.jm === m) cls += ' today';
-    items += '<button type="button" class="' + cls + '" onclick="mpPick(' + m + ')">' + JMONTHS[m - 1] + '</button>';
+    items += '<button type="button" class="' + cls + '" onclick="mpPick(' + m + ')">' + jmLabel(m) + '</button>';
   }
   $('#calSheet').innerHTML =
     '<div class="grip"></div>' +

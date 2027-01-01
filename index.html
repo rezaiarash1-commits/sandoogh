@@ -118,8 +118,10 @@ body{
   display:flex; align-items:center; gap:10px;
 }
 .brand{ display:flex; align-items:center; gap:10px; flex:1; min-width:0; }
-.brand-icon{ width:38px; height:38px; border-radius:11px; background:var(--accent-soft); color:var(--accent2); display:flex; align-items:center; justify-content:center; flex:none; }
-.brand-icon svg{ width:22px; height:22px; }
+.brand-icon{ width:40px; height:40px; border-radius:12px; background:transparent; color:var(--accent2); display:flex; align-items:center; justify-content:center; flex:none; overflow:hidden; box-shadow:0 4px 12px rgba(82,101,69,.26); }
+.brand-icon svg{ width:100%; height:100%; display:block; }
+.welcome-logo{ display:flex; justify-content:center; margin:2px 0 14px; }
+.welcome-logo svg{ width:78px; height:78px; border-radius:22px; box-shadow:0 12px 26px rgba(82,101,69,.28); }
 .brand-name{ font-weight:700; font-size:16px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .brand-date{ font-size:11.5px; color:var(--muted); }
 .iconbtn{
@@ -442,7 +444,7 @@ svg{ width:18px; height:18px; flex:none; }
   font-size:13px; font-weight:700; cursor:pointer; text-align:center; text-align-last:center;
 }
 .cal-pickers select:focus-visible{ outline:2px solid var(--accent); outline-offset:1px; }
-.cal-pickers .cal-msel{ width:88px; }
+.cal-pickers .cal-msel{ width:104px; }
 .cal-pickers .cal-ysel{ width:72px; font-variant-numeric:tabular-nums; }
 .cal-closebtn{
   width:32px; height:32px; border-radius:10px; border:0; background:var(--card2); color:var(--muted);
@@ -468,8 +470,8 @@ svg{ width:18px; height:18px; flex:none; }
 .mp-grid{ display:grid; grid-template-columns:repeat(3,1fr); gap:7px; }
 .mp-item{
   border:1px solid var(--line); background:var(--input-bg); color:var(--text);
-  border-radius:12px; padding:10px 0; font-family:inherit; font-size:13px; font-weight:700;
-  cursor:pointer; transition:background .12s, transform .1s;
+  border-radius:12px; padding:10px 0; font-family:inherit; font-size:12.5px; font-weight:700;
+  cursor:pointer; transition:background .12s, transform .1s; white-space:nowrap;
 }
 .mp-item:active{ transform:scale(.96); }
 .mp-item.today{ box-shadow:inset 0 0 0 1.5px var(--accent); color:var(--accent2); }
@@ -483,6 +485,11 @@ svg{ width:18px; height:18px; flex:none; }
 .inp.sm{ min-height:38px; padding:7px 10px; font-size:13.5px; border-radius:11px; }
 .led-desc{ font-size:12.5px; line-height:1.5; }
 .led-reason{ font-size:11px; color:var(--muted); }
+.led-sum{ margin-top:10px; padding-top:8px; border-top:1px solid var(--line); }
+.ls-row{ display:flex; align-items:center; justify-content:space-between; gap:10px; font-size:12px; color:var(--muted); padding:4px 0; }
+.ls-row b{ color:var(--text); font-variant-numeric:tabular-nums; white-space:nowrap; }
+.ls-row b.pos{ color:var(--ok); }
+.ls-row.ls-tot{ margin-top:4px; padding-top:8px; border-top:1px dashed var(--line); font-weight:700; color:var(--text); }
 /* ---------- کاشی‌های صفحه بیشتر ---------- */
 .tile-sec{ display:flex; align-items:center; gap:7px; margin:18px 3px 9px; font-size:12px; font-weight:800; color:var(--muted); }
 .tile-sec:first-child{ margin-top:2px; }
@@ -642,6 +649,41 @@ function ic(name, size){
   var s = size ? ' width="'+size+'" height="'+size+'"' : '';
   return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"'+s+'>'+(ICONS[name]||'')+'</svg>';
 }
+/* لوگوی «صندوق ساختمان»: ساختمان داخل سکه طلایی روی پس‌زمینه سبز مریم‌گلی */
+function brandLogoSvg(){
+  return '<svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="صندوق ساختمان">' +
+    '<defs>' +
+    '<linearGradient id="lgBg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8a9d7c"/><stop offset=".55" stop-color="#6d8060"/><stop offset="1" stop-color="#516347"/></linearGradient>' +
+    '<linearGradient id="lgGold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e3c88d"/><stop offset="1" stop-color="#c5a260"/></linearGradient>' +
+    '</defs>' +
+    '<rect x="0" y="0" width="48" height="48" rx="13" fill="url(#lgBg)"/>' +
+    '<ellipse cx="24" cy="25.2" rx="15.5" ry="15.5" fill="rgba(40,52,34,.22)"/>' +
+    '<circle cx="24" cy="23.7" r="15.1" fill="#b18c4d"/>' +
+    '<circle cx="24" cy="23.5" r="14.4" fill="url(#lgGold)"/>' +
+    '<circle cx="24" cy="23.5" r="12.9" fill="#b18c4d"/>' +
+    '<circle cx="24" cy="23.5" r="12.3" fill="#f8f2e6"/>' +
+    '<rect x="19.05" y="15" width="6.95" height="17.6" rx="1.15" fill="#5b7050"/>' +
+    '<rect x="26" y="21.8" width="3.1" height="10.8" rx="0.8" fill="#7d9270"/>' +
+    '<rect x="20.15" y="16.4" width="1.7" height="2" rx="0.4" fill="#f8f2e6"/>' +
+    '<rect x="23.35" y="16.4" width="1.7" height="2" rx="0.4" fill="#f8f2e6"/>' +
+    '<rect x="20.15" y="19.15" width="1.7" height="2" rx="0.4" fill="#f8f2e6"/>' +
+    '<rect x="23.35" y="19.15" width="1.7" height="2" rx="0.4" fill="#f8f2e6"/>' +
+    '<rect x="20.15" y="21.9" width="1.7" height="2" rx="0.4" fill="#f8f2e6"/>' +
+    '<rect x="23.35" y="21.9" width="1.7" height="2" rx="0.4" fill="#f8f2e6"/>' +
+    '<rect x="20.15" y="24.65" width="1.7" height="2" rx="0.4" fill="#f8f2e6"/>' +
+    '<rect x="23.35" y="24.65" width="1.7" height="2" rx="0.4" fill="#f8f2e6"/>' +
+    '<path d="M21.75 32.6V29.9a0.85 0.85 0 0 1 0.85-0.85h0a0.85 0.85 0 0 1 0.85 0.85v2.7Z" fill="#c9a86a"/>' +
+    '<rect x="26.55" y="23.2" width="0.85" height="1.25" rx="0.25" fill="#f8f2e6"/>' +
+    '<rect x="27.85" y="23.2" width="0.85" height="1.25" rx="0.25" fill="#f8f2e6"/>' +
+    '<rect x="26.55" y="25.3" width="0.85" height="1.25" rx="0.25" fill="#f8f2e6"/>' +
+    '<rect x="27.85" y="25.3" width="0.85" height="1.25" rx="0.25" fill="#f8f2e6"/>' +
+    '<rect x="26.55" y="27.4" width="0.85" height="1.25" rx="0.25" fill="#f8f2e6"/>' +
+    '<rect x="27.85" y="27.4" width="0.85" height="1.25" rx="0.25" fill="#f8f2e6"/>' +
+    '<rect x="18.3" y="32.6" width="11.7" height="1.35" rx="0.67" fill="#4c6143"/>' +
+    '<path d="M31.9 14.1l.55 1.55 1.55.55-1.55.55-.55 1.55-.55-1.55-1.55-.55 1.55-.55Z" fill="#d8b97c"/>' +
+    '<path d="M17.1 15.6l.4 1.15 1.15.4-1.15.4-.4 1.15-.4-1.15-1.15-.4 1.15-.4Z" fill="#d8b97c"/>' +
+    '</svg>';
+}
 
 /* ================= توابع کمکی ================= */
 /* تأیید درون‌برنامه‌ای — confirm() مرورگر در نسخه نصب‌شده (TWA) نمایش داده نمی‌شود */
@@ -799,7 +841,9 @@ function jWeekday(date){ return WEEKDAYS[date.getDay()]; }
 function mKey(jy, jm){ return jy + '-' + (jm < 10 ? '0' : '') + jm; }
 function keyOf(j){ return mKey(j.jy, j.jm); }
 function parseKey(k){ return { y:+k.slice(0,4), m:+k.slice(5,7) }; }
-function monthLabel(k){ var p = parseKey(k); return JMONTHS[p.m-1] + ' ' + pd(p.y); }
+/* برچسب ماه با شماره ماه: «۳. خرداد» */
+function jmLabel(m){ return pd(m) + '. ' + (JMONTHS[m - 1] || ''); }
+function monthLabel(k){ var p = parseKey(k); return jmLabel(p.m) + ' ' + pd(p.y); }
 function jToday(){ return toJ(new Date()); }
 function fmtJDate(y, m, d){ return pd(d) + ' ' + JMONTHS[m-1] + ' ' + pd(y); }
 function todayStr(){ var t = jToday(); return fmtJDate(t.jy, t.jm, t.jd); }
@@ -882,7 +926,7 @@ function loadState(){
     console.error(e);
     state = defaultState();
   }
-  migrateState();
+  if(migrateState()) saveLocalOnly();
 }
 /* ارتقا و تعمیر داده‌ها */
 function migrateState(){
@@ -957,7 +1001,43 @@ function migrateState(){
     uu.ts = Date.now();
     changed = true;
   }
+  /* یک‌بار تعمیر ماه‌هایی که قبل از تعیین شارژ سالانه ساخته شده‌اند (شارژ ۰ قفل‌شده) */
+  if(!state.meta.chargeRepair1){
+    state.meta.chargeRepair1 = true;
+    repairStaleZeroMonths();
+    changed = true;
+  }
   if(changed) state.version = 2;
+  return changed;
+}
+/* ماه‌هایی که با شارژ ۰ ساخته شده‌اند ولی شارژ سال بعداً تعیین شده:
+   اگر هیچ مبلغ مثبتی در آن ماه ثبت نشده باشد، شارژ استاندارد سال رویشان اعمال می‌شود */
+function repairStaleZeroMonths(){
+  if(!state || !state.months || !state.settings) return false;
+  var ms = monthList(), ch = false, us = state.units || [];
+  for(var i = 0; i < ms.length; i++){
+    var k = ms[i], m = state.months[k];
+    if(!m) continue;
+    var cfg = chargeCfgForYear(yearOfKey(k));
+    if(!(cfg.base > 0)) continue;
+    if((+m.default || 0) !== 0) continue;
+    var anyPos = false;
+    for(var j = 0; j < us.length; j++) if((+((m.dues || {})[us[j].id]) || 0) > 0){ anyPos = true; break; }
+    if(anyPos) continue;
+    if(!m.dues) m.dues = {};
+    m.default = cfg.base;
+    m.emptyDefault = cfg.empty;
+    m.ts = Date.now();
+    for(var u = 0; u < us.length; u++){
+      var un = us[u];
+      if(un.active === false) continue;
+      if(un.joinedMonth && un.joinedMonth > k) continue;
+      if(un.chargeOverride != null) continue;
+      if((+m.dues[un.id] || 0) === 0) m.dues[un.id] = (un.tenancy === 'empty' ? cfg.empty : cfg.base);
+    }
+    ch = true;
+  }
+  return ch;
 }
 var _saveT = null;
 function save(){
@@ -1253,21 +1333,10 @@ function shareReceived(shareId, unitId){
   return s;
 }
 function unitBalance(u){
-  /* بدهی = اولیه + شارژ ماه‌ها + سهم‌ها − همه دریافت‌ها */
-  var bal = (+u.openingDebt || 0);
-  var ms = monthList(), i;
-  for(i = 0; i < ms.length; i++) bal += unitDue(ms[i], u) - paidInMonth(u.id, ms[i]);
-  var cur = keyOf(jToday());
-  var shs = state.shares || [];
-  for(i = 0; i < shs.length; i++){
-    if(shs[i].period > cur) continue;
-    bal += shareFor(shs[i], u) - shareReceived(shs[i].id, u.id);
-  }
-  for(i = 0; i < state.payments.length; i++){
-    var p = state.payments[i];
-    if(p.unitId === u.id && (p.purpose === 'onAccount' || p.purpose === 'reason' || p.purpose === 'entry')) bal -= p.amount;
-  }
-  return bal;
+  /* تراز واحد دقیقاً از همان دفتر صورتحساب (unitLedgerData) خوانده می‌شود
+     تا تراز نمایش‌داده‌شده و ردیف‌های دفتر همیشه یکی باشند:
+     بدهی = بدهی اولیه + شارژ همه ماه‌ها + سهم آب‌بها/مطالبات − همه دریافت‌ها */
+  return unitLedgerData(u).balance;
 }
 function totalPayments(){ var s = 0, ps = state.payments; for(var i = 0; i < ps.length; i++) s += ps[i].amount; return s; }
 function totalExpenses(){ var s = 0, es = state.expenses; for(var i = 0; i < es.length; i++) s += es[i].amount; return s; }
@@ -1731,7 +1800,7 @@ function renderUnits(){
   var us = state.units.filter(function(u){
     if(u.active === false) return false;
     if(!query) return true;
-    return (String(u.no).indexOf(query) >= 0) || (toEnDigits(u.label || '').indexOf(query) >= 0) || (toEnDigits(u.phone || '').indexOf(query) >= 0) || (toEnDigits(u.cards || '').indexOf(query) >= 0) || (toEnDigits(u.carPlate || '').indexOf(query) >= 0) || (toEnDigits(u.carType || '').indexOf(query) >= 0) || (u.carColor || '').indexOf(query) >= 0 || (u.note || '').indexOf((_ui.unitSearch || '').trim()) >= 0;
+    return (String(u.no).indexOf(query) >= 0) || (toEnDigits(u.label || '').indexOf(query) >= 0) || (toEnDigits(u.tenantName || '').indexOf(query) >= 0) || (toEnDigits(u.ownerName || '').indexOf(query) >= 0) || (toEnDigits(u.phone || '').indexOf(query) >= 0) || (toEnDigits(u.cards || '').indexOf(query) >= 0) || (toEnDigits(u.carPlate || '').indexOf(query) >= 0) || (toEnDigits(u.carType || '').indexOf(query) >= 0) || (u.carColor || '').indexOf(query) >= 0 || (u.note || '').indexOf((_ui.unitSearch || '').trim()) >= 0;
   }).sort(function(a, b){ return a.no - b.no; });
 
   var h = '<div class="searchbox">' + ic('search') +
@@ -1755,17 +1824,19 @@ function renderUnits(){
       else if(bal < -100){ btxt = 'بستانکار'; bcls = 'b-info'; }
       else { btxt = 'تسویه'; bcls = 'b-ok'; }
       var sub;
+      var resName = (u.tenancy === 'empty') ? (u.ownerName || '') : (u.label || u.tenantName || '');
+      var lbl = resName || ('واحد ' + pd(u.no));
       if(u.tenancy === 'empty'){
-        sub = 'خالی' + (u.ownerName ? ' · مالک: ' + esc(u.ownerName) : ' · مالک نامشخص');
+        sub = 'واحد ' + pd(u.no) + ' · خالی' + (u.ownerName ? ' · مالک: ' + esc(u.ownerName) : ' · مالک نامشخص');
         var mNow = state.months[curMonth()];
         if(mNow && mNow.dues[u.id] != null) sub += ' · شارژ ماه: ' + money(mNow.dues[u.id]);
       } else {
-        sub = (u.tenancy === 'tenant' ? 'مستأجر' : 'مالک ساکن') + ' · ' + pd(u.persons || 1) + ' نفر';
+        sub = (resName ? 'واحد ' + pd(u.no) + ' · ' : '') + (u.tenancy === 'tenant' ? 'مستأجر' : 'مالک ساکن') + ' · ' + pd(u.persons || 1) + ' نفر';
+        if(u.tenancy === 'tenant' && u.ownerName) sub += ' · مالک: ' + esc(u.ownerName);
         if(feat('cars') && u.carPlate) sub += ' · ' + esc(pd(toEnDigits(u.carPlate)));
         if(feat('parking') && u.parking) sub += ' · پارکینگ ' + esc(u.parking);
         if(feat('storage') && u.storage) sub += ' · انباری ' + esc(u.storage);
       }
-      var lbl = u.label || ('واحد ' + pd(u.no));
       h += '<div class="rowitem" onclick="openUnit(' + qid(u.id) + ')">' +
         '<span class="avat' + (bal > 100 ? ' danger' : '') + '">' + pd(u.no) + '</span>' +
         '<div class="grow"><div class="t1">' + esc(lbl) + (u.tenancy === 'empty' ? ' <span class="badge b-mut">خالی</span>' : '') + '</div>' +
@@ -1868,14 +1939,22 @@ function closeUnit(){
 function renderUnitSheet(){
   var u = unitById(openUnitId);
   if(!u){ closeUnit(); return; }
-  var bal = unitBalance(u);
+  var ld = unitLedgerData(u);
+  var bal = ld.balance;
   var h = '<div class="grip"></div><div class="sheet-head"><h3>' + esc(unitName(u)) +
     (u.active === false ? ' <span class="badge b-mut">غیرفعال</span>' : '') + '</h3>' +
     '<button class="iconbtn" style="background:var(--card2);color:var(--muted)" onclick="closeUnit()">' + ic('x') + '</button></div>';
 
   h += '<div class="stat" style="margin-bottom:12px"><div class="lbl">تراز واحد</div>' +
     '<div class="val num ' + (bal > 100 ? 'neg' : (bal < -100 ? 'neu' : 'pos')) + '">' + money(bal) + ' <span class="unit">تومان</span></div>' +
-    '<div class="small muted">' + (bal > 100 ? 'بدهی به صندوق' : (bal < -100 ? 'بستانکاری از صندوق' : 'تسویه‌شده')) + '</div></div>';
+    '<div class="small muted">' + (bal > 100 ? 'طلب ساختمان از این واحد (بدهی واحد به صندوق)' : (bal < -100 ? 'بستانکاری واحد از صندوق' : 'تسویه‌شده')) + '</div>' +
+    '<div class="led-sum">' +
+    '<div class="ls-row"><span>جمع بدهی شارژ ماه‌ها</span><b class="num">' + money(ld.chargeDue) + '</b></div>' +
+    '<div class="ls-row"><span>جمع سهم آب‌بها و مطالبات</span><b class="num">' + money(ld.shareDue) + '</b></div>' +
+    (ld.openingDebt ? '<div class="ls-row"><span>بدهی اولیه</span><b class="num">' + money(ld.openingDebt) + '</b></div>' : '') +
+    '<div class="ls-row"><span>جمع پرداخت‌های ثبت‌شده</span><b class="num pos">− ' + money(ld.paid) + '</b></div>' +
+    '<div class="ls-row ls-tot"><span>مانده نهایی</span><b class="num">' + money(bal) + ' تومان</b></div>' +
+    '</div></div>';
 
   /* پروفایل — کارت بازطراحی‌شده */
   var curRes = (u.tenancy === 'tenant') ? (u.tenantName || u.label || '—') : (u.tenancy === 'empty' ? '—' : (u.label || '—'));
@@ -1934,7 +2013,7 @@ function renderUnitSheet(){
   /* دفتر تراز با دلیل */
   h += '<div class="card"><h3>' + ic('receipt') + ' صورتحساب (تراز با دلیل)</h3><div style="overflow-x:auto"><table class="tbl">' +
     '<thead><tr><th>شرح</th><th class="lft">بدهکار</th><th class="lft">بستانکار</th><th class="lft">مانده</th></tr></thead><tbody>';
-  var led = unitLedger(u);
+  var led = ld.rows;
   for(var i = 0; i < led.length; i++){
     var r = led[i];
     h += '<tr><td><div class="led-desc">' + r.desc + '</div><div class="led-reason">' + r.reason + '</div></td>' +
@@ -1945,7 +2024,7 @@ function renderUnitSheet(){
   if(!led.length) h += '<tr><td colspan="4" style="text-align:center" class="muted">موردی ثبت نشده</td></tr>';
   h += '</tbody><tfoot><tr><td>تراز نهایی</td><td colspan="2"></td><td class="lft num">' + money(bal) + '</td></tr></tfoot></table></div></div>';
 
-  h += '<div class="card small muted" style="margin-bottom:14px">«بدهکار» یعنی بدهی واحد به صندوق (شارژ، آب‌بها و…) و «بستانکار» یعنی دریافت‌ها و پیش‌پرداخت‌ها. مانده آخرین ردیف = تراز واحد است.</div>';
+  h += '<div class="card small muted" style="margin-bottom:14px">«بدهکار» یعنی بدهی واحد به صندوق (شارژ هر ماه، سهم آب‌بها و مطالبات) و «بستانکار» یعنی دریافت‌ها و پیش‌پرداخت‌ها. مانده آخرین ردیف = تراز واحد؛ اگر تراز مثبت باشد، ساختمان از این واحد طلب دارد.</div>';
 
   /* دریافت‌های اخیر */
   var pays = state.payments.filter(function(p){ return p.unitId === u.id; }).sort(function(a, b){ return (b.ts||0) - (a.ts||0); });
@@ -1985,19 +2064,22 @@ function receiptPurposeText(pay){
   return 'بابت شارژ ' + monthLabel(pay.month || pay.forMonth);
 }
 
-/* --- دفتر تراز واحد: هر ردیف با دلیل --- */
-function unitLedger(u){
+/* --- دفتر تراز واحد: هر ردیف با دلیل + جمع‌های تفکیک‌شده --- */
+function unitLedgerData(u){
   var cur = keyOf(jToday());
   var items = [];
-  if(+u.openingDebt) items.push({ ord:0, ym:0, d:0, seq:0, desc:'بدهی اولیه', reason:'قبل از شروع استفاده از برنامه', debit:+u.openingDebt });
+  var opening = +u.openingDebt || 0, chargeDue = 0, shareDue = 0, paid = 0;
+  if(opening) items.push({ ord:0, ym:0, d:0, seq:0, desc:'بدهی اولیه', reason:'قبل از شروع استفاده از برنامه', debit:opening });
   var ms = monthList();
   for(var i = 0; i < ms.length; i++){
     var k = ms[i];
     if(u.joinedMonth && k < u.joinedMonth) continue;
     var due = unitDue(k, u);
     if(due > 0){
+      chargeDue += due;
       var kk = parseKey(k);
-      items.push({ ord:1, ym:ymNum(k), d:1, seq:i, desc:'شارژ ماهانه', reason:monthLabel(k) + (u.chargeOverride != null ? ' (شارژ اختصاصی)' : '') + ownTag(u, kk.y, kk.m), debit:due });
+      items.push({ ord:1, ym:ymNum(k), d:1, seq:i, desc:'شارژ ' + monthLabel(k),
+        reason:'بدهی شارژ ماهانه' + (u.chargeOverride != null ? ' (شارژ اختصاصی)' : '') + ownTag(u, kk.y, kk.m), debit:due });
     }
   }
   var shares = state.shares || [];
@@ -2006,15 +2088,18 @@ function unitLedger(u){
     if(sh.period > cur) continue;
     var amt = shareFor(sh, u);
     if(amt > 0){
+      shareDue += amt;
       var sk = parseKey(sh.period);
-      items.push({ ord:1, ym:ymNum(sh.period), d:1, seq:100 + s, desc:esc(sh.title), reason:'دوره ' + monthLabel(sh.period) + ownTag(u, sk.y, sk.m), debit:amt });
+      items.push({ ord:1, ym:ymNum(sh.period), d:1, seq:100 + s, desc:esc(sh.title) + ' — ' + monthLabel(sh.period),
+        reason:'سهم دوره ' + monthLabel(sh.period) + ownTag(u, sk.y, sk.m), debit:amt });
     }
   }
   var pm = state.payments.filter(function(p){ return p.unitId === u.id; });
   for(var p = 0; p < pm.length; p++){
     var pay = pm[p];
+    paid += +pay.amount || 0;
     items.push({ ord:2, ym:(pay.y * 12 + pay.m), d:pay.d, seq:200 + p, desc:'دریافت: ' + money(pay.amount) + ' تومان',
-      reason:receiptPurposeText(pay) + ' · واریز ' + fmtJDate(pay.y, pay.m, pay.d) + ' به ' + accountName(pay.accountId) + (pay.note ? ' · ' + esc(pay.note) : '') + resTag(u, pay.y, pay.m, pay.d), credit:pay.amount });
+      reason:receiptPurposeText(pay) + ' · واریز ' + fmtJDate(pay.y, pay.m, pay.d) + ' به ' + esc(accountName(pay.accountId)) + (pay.note ? ' · ' + esc(pay.note) : '') + resTag(u, pay.y, pay.m, pay.d), credit:pay.amount });
   }
   items.sort(function(a, b){ return (a.ym - b.ym) || (a.ord - b.ord) || (a.d - b.d) || (a.seq - b.seq); });
   var run = 0, out = [];
@@ -2023,8 +2108,9 @@ function unitLedger(u){
     items[r].run = run;
     out.push(items[r]);
   }
-  return out;
+  return { rows: out, balance: run, openingDebt: opening, chargeDue: chargeDue, shareDue: shareDue, totalDebit: opening + chargeDue + shareDue, paid: paid };
 }
+function unitLedger(u){ return unitLedgerData(u).rows; }
 function ymNum(k){ return parseKey(k).y * 12 + parseKey(k).m; }
 
 /* --- فرم دریافت (جایگزین پرداخت) --- */
@@ -2051,7 +2137,7 @@ function calYearOptions(centerY){
 }
 function calMonthOptions(sel){
   var o = '';
-  for(var m = 1; m <= 12; m++) o += '<option value="' + m + '"' + (m === sel ? ' selected' : '') + '>' + JMONTHS[m - 1] + '</option>';
+  for(var m = 1; m <= 12; m++) o += '<option value="' + m + '"' + (m === sel ? ' selected' : '') + '>' + jmLabel(m) + '</option>';
   return o;
 }
 function openCalendar(idp){
@@ -2167,7 +2253,7 @@ function renderMonthPicker(){
     var cls = 'mp-item';
     if(sel.y === _mpY && sel.m === m) cls += ' sel';
     if(t.jy === _mpY && t.jm === m) cls += ' today';
-    items += '<button type="button" class="' + cls + '" onclick="mpPick(' + m + ')">' + JMONTHS[m - 1] + '</button>';
+    items += '<button type="button" class="' + cls + '" onclick="mpPick(' + m + ')">' + jmLabel(m) + '</button>';
   }
   $('#calSheet').innerHTML =
     '<div class="grip"></div>' +
@@ -4894,7 +4980,7 @@ function moreSetMainBody(){
   var oldestY = Math.min(t.jy - 25, sm.y || t.jy);
   for(var yy = t.jy; yy >= oldestY; yy--) yopts += '<option value="' + yy + '"' + (yy === sm.y ? ' selected' : '') + '>' + pd(yy) + '</option>';
   var mopts = '';
-  for(var mm = 1; mm <= 12; mm++) mopts += '<option value="' + mm + '"' + (mm === sm.m ? ' selected' : '') + '>' + JMONTHS[mm-1] + '</option>';
+  for(var mm = 1; mm <= 12; mm++) mopts += '<option value="' + mm + '"' + (mm === sm.m ? ' selected' : '') + '>' + jmLabel(mm) + '</option>';
   var ro = !canManage();
   return '<div class="field"><label>نام ساختمان</label><input class="inp" id="sName" value="' + esc(s.buildingName) + '"' + (ro ? ' disabled' : '') + '></div>' +
     '<div class="field"><label>ماه شروع محاسبات</label>' +
@@ -4935,9 +5021,9 @@ function moreSetYChargeBody(){
     '<div class="tiny muted" id="ycHint" style="margin-bottom:9px">' + yHint + '</div>' +
     '<div class="frow">' +
     '<button class="btn" style="flex:1" onclick="saveYearCharge()">' + ic('save') + ' ذخیره شارژ سال</button>' +
-    '<button class="btn ghost" style="flex:1" onclick="applyYearCharge()">' + ic('check') + ' اعمال روی ماه‌های این سال</button>' +
+    '<button class="btn ghost" style="flex:1" onclick="applyYearCharge()">' + ic('check') + ' اعمال اجباری روی ماه‌ها</button>' +
     '</div>' +
-    '<div class="tiny muted" style="margin-top:8px">هر سال شارژ خودش را دارد (قبلی، فعلی و سال‌های بعد جدا). «اعمال روی ماه‌های این سال» شارژ ماه‌های ساخته‌شده آن سال را با شارژ جدید به‌روز می‌کند؛ واحدهای دارای شارژ اختصاصی و ویرایش‌های دستی دست‌نخورده می‌مانند.</div>';
+    '<div class="tiny muted" style="margin-top:8px">هر سال شارژ خودش را دارد (قبلی، فعلی و سال‌های بعد جدا). با ذخیره، شارژ ماه‌های ساخته‌شده همین سال هم خودکار به‌روز می‌شود (ویرایش دستی هر ماه و شارژ اختصاصی واحدها دست‌نخورده می‌ماند). دکمه «اعمال اجباری» همه ماه‌های سال را با شارژ جدید بازنویسی می‌کند.</div>';
 }
 function moreSetUChargeBody(){
   if(!canManage()) return '<div class="tiny muted">فقط مدیر می‌تواند شارژ اختصاصی واحدها را تغییر دهد.</div>';
@@ -5012,18 +5098,55 @@ function switchChargeYear(y){
       (ms.length ? ' · ' + pd(ms.length) + ' ماه ساخته‌شده در این سال' : ' · هنوز ماهی در این سال ساخته نشده');
   }
 }
+/* به‌روزرسانی شارژ ماه‌های ساخته‌شده یک سال.
+   force=false: فقط ردیف‌هایی که هنوز روی شارژ استاندارد قبلی هستند (یا ماه قدیمی با شارژ ۰ قفل‌شده) عوض می‌شوند؛
+   ویرایش‌های دستی ماه‌ها و شارژ اختصاصی واحدها حفظ می‌شود. force=true: همه بازنویسی می‌شوند. */
+function applyYearChargeToMonths(y, base, empty, oldCfg, force){
+  var eFinal = empty != null ? empty : base;
+  var ms = monthList().filter(function(k){ return yearOfKey(k) === y; });
+  var us = state.units, ch = 0, months = 0;
+  for(var i = 0; i < ms.length; i++){
+    var k = ms[i], m = state.months[k];
+    if(!m) continue;
+    months++;
+    if(!m.dues) m.dues = {};
+    var oldDflt = (m.default != null ? +m.default : +oldCfg.base);
+    var oldEmpty = (m.emptyDefault != null ? +m.emptyDefault : oldDflt);
+    var staleZero = (oldDflt === 0 && base > 0);
+    var updDflt = force || oldDflt === +oldCfg.base || oldDflt === 0;
+    var updEmpty = force || oldEmpty === +oldCfg.empty || oldEmpty === +oldCfg.base || oldEmpty === 0;
+    if(updDflt) m.default = base;
+    if(updEmpty) m.emptyDefault = eFinal;
+    if(updDflt || updEmpty) m.ts = Date.now();
+    for(var j = 0; j < us.length; j++){
+      var u = us[j];
+      if(u.active === false) continue;
+      if(u.joinedMonth && u.joinedMonth > k) continue;
+      if(u.chargeOverride != null) continue;
+      var oldStd = (u.tenancy === 'empty' ? +oldCfg.empty : +oldCfg.base);
+      var newStd = (u.tenancy === 'empty' ? eFinal : base);
+      var curDue = m.dues[u.id];
+      if(force || curDue == null || +curDue === oldStd || (staleZero && (+curDue || 0) === 0)){
+        if(+curDue !== newStd){ m.dues[u.id] = newStd; ch++; m.ts = Date.now(); }
+      }
+    }
+  }
+  return { months: months, changed: ch };
+}
 function saveYearCharge(){
   if(!canManage()) return;
   var y = +$('#ycYear').value;
   var base = parseNum($('#ycBase').value);
   var eVal = $('#ycEmpty').value.trim();
   var empty = eVal === '' ? null : parseNum(eVal);
+  var oldCfg = chargeCfgForYear(y);
   var yc = state.settings.yearCharges || (state.settings.yearCharges = {});
   yc[String(y)] = { base: base, empty: empty };
   if(y === jToday().jy) state.settings.defaultCharge = base;
   state.settings.ts = Date.now();
+  var res = applyYearChargeToMonths(y, base, empty, oldCfg, false);
   save();
-  toast('شارژ سال ' + pd(y) + ' ذخیره شد ✓ (ماه‌های جدید همین شارژ را می‌گیرند)');
+  toast('شارژ سال ' + pd(y) + ' ذخیره شد ✓' + (res.months ? ' — ' + pd(res.changed) + ' ردیف در ' + pd(res.months) + ' ماه به‌روز شد' : ' — ماه‌های جدید همین شارژ را می‌گیرند'));
   renderMore();
 }
 function applyYearCharge(){
@@ -5036,28 +5159,14 @@ function applyYearCharge(){
   var ms = monthList().filter(function(k){ return yearOfKey(k) === y; });
   if(!ms.length){ toast('در سال ' + pd(y) + ' ماهی ساخته نشده است'); return; }
   uiConfirm('شارژ سال ' + pd(y) + ' روی ' + pd(ms.length) + ' ماه ساخته‌شده اعمال شود؟\nواحدهای پر ' + money(base) + ' و واحدهای خالی ' + money(eFinal) + ' تومان می‌شوند. واحدهای دارای شارژ اختصاصی دست‌نخورده می‌مانند.', function(){
+    var oldCfg = chargeCfgForYear(y);
     var yc = state.settings.yearCharges || (state.settings.yearCharges = {});
     yc[String(y)] = { base: base, empty: empty };
     if(y === jToday().jy) state.settings.defaultCharge = base;
     state.settings.ts = Date.now();
-    var us = state.units, ch = 0;
-    for(var i = 0; i < ms.length; i++){
-      var k = ms[i], m = state.months[k];
-      if(!m) continue;
-      m.default = base;
-      m.emptyDefault = eFinal;
-      m.ts = Date.now();
-      for(var j = 0; j < us.length; j++){
-        var u = us[j];
-        if(u.active === false) continue;
-        if(u.joinedMonth && u.joinedMonth > k) continue;
-        if(u.chargeOverride != null) continue;
-        m.dues[u.id] = (u.tenancy === 'empty' ? eFinal : base);
-        ch++;
-      }
-    }
+    var res = applyYearChargeToMonths(y, base, empty, oldCfg, true);
     save();
-    toast('شارژ سال ' + pd(y) + ' اعمال شد (' + pd(ch) + ' ردیف) ✓');
+    toast('شارژ سال ' + pd(y) + ' اعمال شد (' + pd(res.changed) + ' ردیف در ' + pd(res.months) + ' ماه) ✓');
     renderMore();
   }, { title:'اعمال شارژ سالانه', yes:'اعمال شود' });
 }
@@ -5407,6 +5516,7 @@ function buildNav(){
 function showWelcome(){
   if(device.welcomed) return;
   openModal(modalHead('به «صندوق ساختمان» خوش آمدید 🎉') +
+    '<div class="welcome-logo">' + brandLogoSvg() + '</div>' +
     '<div class="small" style="line-height:2.1">برای مدیریت مالی بلوک ' + esc(state.settings.buildingName) + ' ساخته شده. گام‌های شروع:' +
     '<br><b>۱.</b> در «بیشتر ← تنظیمات»، شارژ پایه ماهانه را وارد و شارژ هر واحد را در جدول «شارژ ماهانه واحدها» تعیین کنید.' +
     '<br><b>۲.</b> در «واحدها»، پروفایل هر واحد (نام، نفرات، تماس، مستأجر) را کامل کنید.' +
@@ -5422,7 +5532,7 @@ function initApp(){
   loadState();
   applyTheme();
   ensureAllMonths();
-  $('#brandIcon').innerHTML = ic('building');
+  $('#brandIcon').innerHTML = brandLogoSvg();
   $('#btnQuickBackup').innerHTML = ic('down');
   buildNav();
   renderHeader();

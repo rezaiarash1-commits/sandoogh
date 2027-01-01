@@ -271,6 +271,7 @@ function buildNav(){
 function showWelcome(){
   if(device.welcomed) return;
   openModal(modalHead('به «صندوق ساختمان» خوش آمدید 🎉') +
+    '<div class="welcome-logo">' + brandLogoSvg() + '</div>' +
     '<div class="small" style="line-height:2.1">برای مدیریت مالی بلوک ' + esc(state.settings.buildingName) + ' ساخته شده. گام‌های شروع:' +
     '<br><b>۱.</b> در «بیشتر ← تنظیمات»، شارژ پایه ماهانه را وارد و شارژ هر واحد را در جدول «شارژ ماهانه واحدها» تعیین کنید.' +
     '<br><b>۲.</b> در «واحدها»، پروفایل هر واحد (نام، نفرات، تماس، مستأجر) را کامل کنید.' +
@@ -286,7 +287,7 @@ function initApp(){
   loadState();
   applyTheme();
   ensureAllMonths();
-  $('#brandIcon').innerHTML = ic('building');
+  $('#brandIcon').innerHTML = brandLogoSvg();
   $('#btnQuickBackup').innerHTML = ic('down');
   buildNav();
   renderHeader();

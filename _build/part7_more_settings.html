@@ -581,7 +581,7 @@ function moreSetMainBody(){
   var oldestY = Math.min(t.jy - 25, sm.y || t.jy);
   for(var yy = t.jy; yy >= oldestY; yy--) yopts += '<option value="' + yy + '"' + (yy === sm.y ? ' selected' : '') + '>' + pd(yy) + '</option>';
   var mopts = '';
-  for(var mm = 1; mm <= 12; mm++) mopts += '<option value="' + mm + '"' + (mm === sm.m ? ' selected' : '') + '>' + JMONTHS[mm-1] + '</option>';
+  for(var mm = 1; mm <= 12; mm++) mopts += '<option value="' + mm + '"' + (mm === sm.m ? ' selected' : '') + '>' + jmLabel(mm) + '</option>';
   var ro = !canManage();
   return '<div class="field"><label>نام ساختمان</label><input class="inp" id="sName" value="' + esc(s.buildingName) + '"' + (ro ? ' disabled' : '') + '></div>' +
     '<div class="field"><label>ماه شروع محاسبات</label>' +
@@ -622,9 +622,9 @@ function moreSetYChargeBody(){
     '<div class="tiny muted" id="ycHint" style="margin-bottom:9px">' + yHint + '</div>' +
     '<div class="frow">' +
     '<button class="btn" style="flex:1" onclick="saveYearCharge()">' + ic('save') + ' ذخیره شارژ سال</button>' +
-    '<button class="btn ghost" style="flex:1" onclick="applyYearCharge()">' + ic('check') + ' اعمال روی ماه‌های این سال</button>' +
+    '<button class="btn ghost" style="flex:1" onclick="applyYearCharge()">' + ic('check') + ' اعمال اجباری روی ماه‌ها</button>' +
     '</div>' +
-    '<div class="tiny muted" style="margin-top:8px">هر سال شارژ خودش را دارد (قبلی، فعلی و سال‌های بعد جدا). «اعمال روی ماه‌های این سال» شارژ ماه‌های ساخته‌شده آن سال را با شارژ جدید به‌روز می‌کند؛ واحدهای دارای شارژ اختصاصی و ویرایش‌های دستی دست‌نخورده می‌مانند.</div>';
+    '<div class="tiny muted" style="margin-top:8px">هر سال شارژ خودش را دارد (قبلی، فعلی و سال‌های بعد جدا). با ذخیره، شارژ ماه‌های ساخته‌شده همین سال هم خودکار به‌روز می‌شود (ویرایش دستی هر ماه و شارژ اختصاصی واحدها دست‌نخورده می‌ماند). دکمه «اعمال اجباری» همه ماه‌های سال را با شارژ جدید بازنویسی می‌کند.</div>';
 }
 function moreSetUChargeBody(){
   if(!canManage()) return '<div class="tiny muted">فقط مدیر می‌تواند شارژ اختصاصی واحدها را تغییر دهد.</div>';
@@ -699,18 +699,55 @@ function switchChargeYear(y){
       (ms.length ? ' · ' + pd(ms.length) + ' ماه ساخته‌شده در این سال' : ' · هنوز ماهی در این سال ساخته نشده');
   }
 }
+/* به‌روزرسانی شارژ ماه‌های ساخته‌شده یک سال.
+   force=false: فقط ردیف‌هایی که هنوز روی شارژ استاندارد قبلی هستند (یا ماه قدیمی با شارژ ۰ قفل‌شده) عوض می‌شوند؛
+   ویرایش‌های دستی ماه‌ها و شارژ اختصاصی واحدها حفظ می‌شود. force=true: همه بازنویسی می‌شوند. */
+function applyYearChargeToMonths(y, base, empty, oldCfg, force){
+  var eFinal = empty != null ? empty : base;
+  var ms = monthList().filter(function(k){ return yearOfKey(k) === y; });
+  var us = state.units, ch = 0, months = 0;
+  for(var i = 0; i < ms.length; i++){
+    var k = ms[i], m = state.months[k];
+    if(!m) continue;
+    months++;
+    if(!m.dues) m.dues = {};
+    var oldDflt = (m.default != null ? +m.default : +oldCfg.base);
+    var oldEmpty = (m.emptyDefault != null ? +m.emptyDefault : oldDflt);
+    var staleZero = (oldDflt === 0 && base > 0);
+    var updDflt = force || oldDflt === +oldCfg.base || oldDflt === 0;
+    var updEmpty = force || oldEmpty === +oldCfg.empty || oldEmpty === +oldCfg.base || oldEmpty === 0;
+    if(updDflt) m.default = base;
+    if(updEmpty) m.emptyDefault = eFinal;
+    if(updDflt || updEmpty) m.ts = Date.now();
+    for(var j = 0; j < us.length; j++){
+      var u = us[j];
+      if(u.active === false) continue;
+      if(u.joinedMonth && u.joinedMonth > k) continue;
+      if(u.chargeOverride != null) continue;
+      var oldStd = (u.tenancy === 'empty' ? +oldCfg.empty : +oldCfg.base);
+      var newStd = (u.tenancy === 'empty' ? eFinal : base);
+      var curDue = m.dues[u.id];
+      if(force || curDue == null || +curDue === oldStd || (staleZero && (+curDue || 0) === 0)){
+        if(+curDue !== newStd){ m.dues[u.id] = newStd; ch++; m.ts = Date.now(); }
+      }
+    }
+  }
+  return { months: months, changed: ch };
+}
 function saveYearCharge(){
   if(!canManage()) return;
   var y = +$('#ycYear').value;
   var base = parseNum($('#ycBase').value);
   var eVal = $('#ycEmpty').value.trim();
   var empty = eVal === '' ? null : parseNum(eVal);
+  var oldCfg = chargeCfgForYear(y);
   var yc = state.settings.yearCharges || (state.settings.yearCharges = {});
   yc[String(y)] = { base: base, empty: empty };
   if(y === jToday().jy) state.settings.defaultCharge = base;
   state.settings.ts = Date.now();
+  var res = applyYearChargeToMonths(y, base, empty, oldCfg, false);
   save();
-  toast('شارژ سال ' + pd(y) + ' ذخیره شد ✓ (ماه‌های جدید همین شارژ را می‌گیرند)');
+  toast('شارژ سال ' + pd(y) + ' ذخیره شد ✓' + (res.months ? ' — ' + pd(res.changed) + ' ردیف در ' + pd(res.months) + ' ماه به‌روز شد' : ' — ماه‌های جدید همین شارژ را می‌گیرند'));
   renderMore();
 }
 function applyYearCharge(){
@@ -723,28 +760,14 @@ function applyYearCharge(){
   var ms = monthList().filter(function(k){ return yearOfKey(k) === y; });
   if(!ms.length){ toast('در سال ' + pd(y) + ' ماهی ساخته نشده است'); return; }
   uiConfirm('شارژ سال ' + pd(y) + ' روی ' + pd(ms.length) + ' ماه ساخته‌شده اعمال شود؟\nواحدهای پر ' + money(base) + ' و واحدهای خالی ' + money(eFinal) + ' تومان می‌شوند. واحدهای دارای شارژ اختصاصی دست‌نخورده می‌مانند.', function(){
+    var oldCfg = chargeCfgForYear(y);
     var yc = state.settings.yearCharges || (state.settings.yearCharges = {});
     yc[String(y)] = { base: base, empty: empty };
     if(y === jToday().jy) state.settings.defaultCharge = base;
     state.settings.ts = Date.now();
-    var us = state.units, ch = 0;
-    for(var i = 0; i < ms.length; i++){
-      var k = ms[i], m = state.months[k];
-      if(!m) continue;
-      m.default = base;
-      m.emptyDefault = eFinal;
-      m.ts = Date.now();
-      for(var j = 0; j < us.length; j++){
-        var u = us[j];
-        if(u.active === false) continue;
-        if(u.joinedMonth && u.joinedMonth > k) continue;
-        if(u.chargeOverride != null) continue;
-        m.dues[u.id] = (u.tenancy === 'empty' ? eFinal : base);
-        ch++;
-      }
-    }
+    var res = applyYearChargeToMonths(y, base, empty, oldCfg, true);
     save();
-    toast('شارژ سال ' + pd(y) + ' اعمال شد (' + pd(ch) + ' ردیف) ✓');
+    toast('شارژ سال ' + pd(y) + ' اعمال شد (' + pd(res.changed) + ' ردیف در ' + pd(res.months) + ' ماه) ✓');
     renderMore();
   }, { title:'اعمال شارژ سالانه', yes:'اعمال شود' });
 }
